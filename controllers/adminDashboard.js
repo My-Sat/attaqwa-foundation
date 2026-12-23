@@ -10,6 +10,7 @@ const LiveClassState = require('../models/live_class_state');
 const LiveStreamSchedule = require('../models/live_stream_schedule');
 const Message = require('../models/messages');
 const sanitizeHtml = require('sanitize-html');
+const { saveClassSession, ScheduleSaveError } = require('../services/classSessionSchedule');
 const {
   normalizeWeekDays,
   normalizeStartDate,
@@ -93,7 +94,7 @@ function getSessionPrice(value) {
 }
 
 function parseClassSessionPayload(body) {
-  const title = (body.title || '').trim();
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
   const registrationAlertAdminId = (body.registrationAlertAdminId || '').toString().trim();
   const rawStartDate = (body.scheduleStartDate || '').toString().trim();
   const rawStartTime = (body.scheduleStartTime || '').toString().trim();
@@ -124,16 +125,30 @@ function parseClassSessionPayload(body) {
     return { error: 'Session price must be a valid number (0 or higher).' };
   }
 
-  if (!Number.isFinite(rawAccessDurationDays) || rawAccessDurationDays < 1 || rawAccessDurationDays > 3650) {
+  if (!Number.isInteger(rawAccessDurationDays) || rawAccessDurationDays < 1 || rawAccessDurationDays > 3650) {
     return { error: 'Access duration must be between 1 and 3650 days.' };
   }
 
-  if (!rawStartDate || !startDate) {
-    return { error: 'Session start date is required.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rawStartDate) || !startDate) {
+    return { error: 'Enter a valid session start date.' };
   }
 
-  if (!/^\d{2}:\d{2}$/.test(rawStartTime)) {
-    return { error: 'Session start time is required.' };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(rawStartTime)) {
+    return { error: 'Enter a valid session start time (00:00 to 23:59).' };
+  }
+
+  const rawDuration = Number(body.durationMinutes);
+  if (!Number.isInteger(rawDuration) || rawDuration < 15 || rawDuration > 720) {
+    return { error: 'Duration must be a whole number between 15 and 720 minutes.' };
+  }
+
+  if (!['daily', 'weekly'].includes(body.frequency)) {
+    return { error: 'Select daily or weekly frequency.' };
+  }
+
+  const submittedDays = Array.isArray(rawWeekDays) ? rawWeekDays : [rawWeekDays];
+  if (frequency === 'weekly' && submittedDays.some(day => !/^[0-6]$/.test(String(day)))) {
+    return { error: 'Select valid weekdays for weekly sessions.' };
   }
 
   if (frequency === 'weekly' && !weekDays.length) {
@@ -611,13 +626,13 @@ exports.createClassSession = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Selected alert admin does not exist.' });
   }
 
-  const classSession = await ClassSession.create({
-    title: parsed.title,
-    price: parsed.price,
-    accessDurationDays: parsed.accessDurationDays,
-    registrationAlertAdminId: parsed.registrationAlertAdminId,
-    schedule: parsed.schedule,
-  });
+  let classSession;
+  try {
+    classSession = await saveClassSession(parsed);
+  } catch (error) {
+    if (error instanceof ScheduleSaveError) return res.status(error.status).json(error.payload);
+    throw error;
+  }
 
   await classSession.populate('registrationAlertAdminId', 'username');
 
@@ -628,6 +643,9 @@ exports.createClassSession = asyncHandler(async (req, res) => {
 
 exports.updateClassSession = asyncHandler(async (req, res) => {
   const { id } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(id)) {
+    return res.status(400).json({ error: 'Invalid class session id.' });
+  }
   const parsed = parseClassSessionPayload(req.body || {});
   if (parsed.error) {
     return res.status(400).json({ error: parsed.error });
@@ -638,20 +656,12 @@ exports.updateClassSession = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Selected alert admin does not exist.' });
   }
 
-  const updatedSession = await ClassSession.findByIdAndUpdate(
-    id,
-    {
-      title: parsed.title,
-      price: parsed.price,
-      accessDurationDays: parsed.accessDurationDays,
-      registrationAlertAdminId: parsed.registrationAlertAdminId,
-      schedule: parsed.schedule,
-    },
-    { new: true }
-  );
-
-  if (!updatedSession) {
-    return res.status(404).json({ error: 'Class session not found.' });
+  let updatedSession;
+  try {
+    updatedSession = await saveClassSession(parsed, id);
+  } catch (error) {
+    if (error instanceof ScheduleSaveError) return res.status(error.status).json(error.payload);
+    throw error;
   }
 
   const registrationCount = await Registration.countDocuments({ classSessionId: id });
@@ -664,13 +674,20 @@ exports.updateClassSession = asyncHandler(async (req, res) => {
 
 exports.getClassSessionUsers = asyncHandler(async (req, res) => {
   const { id } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(id)) {
+    return res.status(400).json({ error: 'Invalid class session id.' });
+  }
   const classSession = await ClassSession.findById(id);
 
   if (!classSession) {
     return res.status(404).json({ error: 'Class session not found.' });
   }
 
-  const registrations = await Registration.find({ classSessionId: id })
+  const registrations = await Registration.find({
+    classSessionId: id,
+    approved: true,
+    accessExpiresAt: { $gt: new Date() },
+  })
     .populate('userId', 'username phoneNumber')
     .sort({ _id: -1 });
 
@@ -679,10 +696,10 @@ exports.getClassSessionUsers = asyncHandler(async (req, res) => {
       _id: classSession._id,
       title: classSession.title,
     },
-    users: registrations.map((registration) => ({
+    users: registrations.filter((registration) => registration.userId).map((registration) => ({
       registrationId: registration._id,
-      username: registration.userId ? registration.userId.username : 'Unknown',
-      phoneNumber: registration.userId ? registration.userId.phoneNumber : '',
+      username: registration.userId.username,
+      phoneNumber: registration.userId.phoneNumber || '',
       paymentMethod: registration.paymentMethod || 'Other',
       paymentReference: registration.paymentReference || '',
       approved: Boolean(registration.approved),

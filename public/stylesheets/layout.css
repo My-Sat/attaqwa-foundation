@@ -565,6 +565,43 @@ a:active {
   margin-bottom: 0.7rem;
 }
 
+.session-conflict-panel {
+  padding: 1rem;
+  margin-top: 1rem;
+  border: 1px solid #e5c58a;
+  border-left: 4px solid #aa731f;
+  border-radius: 0.75rem;
+  background: #fff9ed;
+  color: #583f1c;
+  overflow-wrap: anywhere;
+}
+
+.session-conflict-panel:focus-visible {
+  outline: 2px solid #aa731f;
+  outline-offset: 2px;
+}
+
+.session-conflict-list {
+  padding-left: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.session-conflict-list li + li {
+  margin-top: 0.5rem;
+}
+
+.session-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.session-conflict-actions .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
+
 .admin-feedback {
   margin: 0 0 0.65rem;
   font-size: 0.92rem;

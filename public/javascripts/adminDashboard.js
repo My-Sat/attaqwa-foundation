@@ -95,6 +95,25 @@
     const questionAnswerModalElement = document.getElementById('questionAnswerModal');
     const deleteConfirmModalElement = document.getElementById('deleteConfirmModal');
 
+    const sessionCreateFeedback = window.createSessionScheduleFeedback({
+      form: classSessionForm,
+      panel: document.getElementById('classSessionConflicts'),
+      feedback: classSessionModalFeedback,
+      timeInput: classSessionStartTime,
+      frequencyInput: classSessionFrequency,
+      weekDayInputs: classSessionWeekDayInputs,
+      modal: classSessionModalElement,
+    });
+    const sessionEditFeedback = window.createSessionScheduleFeedback({
+      form: classSessionEditForm,
+      panel: document.getElementById('classSessionEditConflicts'),
+      feedback: classSessionEditModalFeedback,
+      timeInput: classSessionEditStartTime,
+      frequencyInput: classSessionEditFrequency,
+      weekDayInputs: classSessionEditWeekDayInputs,
+      modal: classSessionEditModalElement,
+    });
+
     const hasBootstrapModal = Boolean(window.bootstrap && window.bootstrap.Modal);
     const categoryModal = hasBootstrapModal && categoryModalElement
       ? window.bootstrap.Modal.getOrCreateInstance(categoryModalElement)
@@ -382,7 +401,10 @@
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        throw new Error(payload.error || 'Request failed.');
+        const error = new Error(payload.error || 'Request failed.');
+        error.status = response.status;
+        error.payload = payload;
+        throw error;
       }
 
       return payload;
@@ -1056,7 +1078,7 @@
       if (!Number.isFinite(price) || price < 0) {
         return { error: 'Session price must be a valid number (0 or higher).' };
       }
-      if (!Number.isFinite(accessDurationDays) || accessDurationDays < 1 || accessDurationDays > 3650) {
+      if (!Number.isInteger(accessDurationDays) || accessDurationDays < 1 || accessDurationDays > 3650) {
         return { error: 'Access duration must be between 1 and 3650 days.' };
       }
       if (!registrationAlertAdminId) {
@@ -1065,11 +1087,11 @@
       if (!scheduleStartDate) {
         return { error: 'Session start date is required.' };
       }
-      if (!scheduleStartTime) {
-        return { error: 'Session start time is required.' };
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleStartTime)) {
+        return { error: 'Enter a valid session start time (00:00 to 23:59).' };
       }
-      if (!Number.isFinite(durationMinutes) || durationMinutes < 15 || durationMinutes > 720) {
-        return { error: 'Duration must be between 15 and 720 minutes.' };
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 720) {
+        return { error: 'Duration must be a whole number between 15 and 720 minutes.' };
       }
       if (frequency === 'weekly' && !weekDays.length) {
         return { error: 'Select at least one weekday for weekly sessions.' };
@@ -1123,6 +1145,9 @@
     if (classSessionForm) {
       classSessionForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (classSessionForm.dataset.saving === 'true') return;
+        sessionCreateFeedback.clear();
+        const feedbackRevision = sessionCreateFeedback.revision();
         clearFeedback(classSessionModalFeedback);
         clearFeedback(classFeedback);
         const submitButton = event.submitter || classSessionForm.querySelector('button[type="submit"], input[type="submit"]');
@@ -1131,7 +1156,8 @@
           showFeedback(classSessionModalFeedback, parsed.error, 'error');
           return;
         }
-        setButtonLoadingState(submitButton, 'Saving...');
+        classSessionForm.dataset.saving = 'true';
+        setButtonLoadingState(submitButton, 'Checking and saving...');
 
         try {
           await request('/api/admin/class-sessions', {
@@ -1168,8 +1194,11 @@
           await loadClassSessions();
           showFeedback(classFeedback, 'Session added successfully.', 'success');
         } catch (error) {
-          showFeedback(classSessionModalFeedback, error.message, 'error');
+          if (!sessionCreateFeedback.show(error, feedbackRevision)) {
+            showFeedback(classSessionModalFeedback, error.message, 'error');
+          }
         } finally {
+          delete classSessionForm.dataset.saving;
           resetButtonLoadingState(submitButton);
         }
       });
@@ -1178,6 +1207,9 @@
     if (classSessionEditForm) {
       classSessionEditForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (classSessionEditForm.dataset.saving === 'true') return;
+        sessionEditFeedback.clear();
+        const feedbackRevision = sessionEditFeedback.revision();
         clearFeedback(classSessionEditModalFeedback);
         clearFeedback(classFeedback);
         const submitButton = event.submitter || classSessionEditForm.querySelector('button[type="submit"], input[type="submit"]');
@@ -1192,7 +1224,8 @@
           showFeedback(classSessionEditModalFeedback, parsed.error, 'error');
           return;
         }
-        setButtonLoadingState(submitButton, 'Saving...');
+        classSessionEditForm.dataset.saving = 'true';
+        setButtonLoadingState(submitButton, 'Checking and saving...');
 
         try {
           await request(`/api/admin/class-sessions/${sessionId}`, {
@@ -1206,8 +1239,11 @@
           await loadClassSessions();
           showFeedback(classFeedback, 'Session updated successfully.', 'success');
         } catch (error) {
-          showFeedback(classSessionEditModalFeedback, error.message, 'error');
+          if (!sessionEditFeedback.show(error, feedbackRevision)) {
+            showFeedback(classSessionEditModalFeedback, error.message, 'error');
+          }
         } finally {
+          delete classSessionEditForm.dataset.saving;
           resetButtonLoadingState(submitButton);
         }
       });
@@ -1411,8 +1447,8 @@
           return;
         }
 
-        classSessionUsersTitle.textContent = 'Session Users';
-        classSessionUsersList.innerHTML = '<li class="text-muted">Loading users...</li>';
+        classSessionUsersTitle.textContent = 'Active Subscribers';
+        classSessionUsersList.innerHTML = '<li class="text-muted">Loading active subscribers...</li>';
         showModal(classSessionUsersModal, classSessionUsersModalElement);
 
         try {
@@ -1420,7 +1456,7 @@
           classSessionUsersTitle.textContent = payload.classSession.title;
 
           if (!payload.users || !payload.users.length) {
-            classSessionUsersList.innerHTML = '<li class="text-muted">No users registered under this session yet.</li>';
+            classSessionUsersList.innerHTML = '<li class="text-muted">No active subscribers for this session.</li>';
             return;
           }
 
@@ -1433,8 +1469,8 @@
                     <small class="text-muted">Phone: ${escapeHtml(user.phoneNumber || 'N/A')} | Payment: ${escapeHtml(user.paymentMethod || 'N/A')} - ${escapeHtml(user.paymentReference || 'N/A')}</small>
                     <small class="d-block text-muted">Registered: ${escapeHtml(formatDateTime(user.createdAt))}</small>
                   </div>
-                  <span class="badge ${user.approved ? 'text-bg-success' : 'text-bg-secondary'}">
-                    ${user.approved ? `Approved (expires ${escapeHtml(formatDateTime(user.accessExpiresAt))})` : 'Pending Approval'}
+                  <span class="badge text-bg-success">
+                    Active (expires ${escapeHtml(formatDateTime(user.accessExpiresAt))})
                   </span>
                 </li>
               `

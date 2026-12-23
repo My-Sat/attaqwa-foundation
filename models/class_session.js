@@ -32,13 +32,14 @@ const classSessionSchema = new Schema({
     startTime: {
       type: String,
       default: '18:00',
-      match: /^\d{2}:\d{2}$/,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
     },
     durationMinutes: {
       type: Number,
       default: 60,
       min: 15,
       max: 720,
+      validate: { validator: Number.isInteger, message: 'Duration must be a whole number of minutes.' },
     },
     frequency: {
       type: String,
@@ -48,6 +49,10 @@ const classSessionSchema = new Schema({
     weekDays: {
       type: [Number],
       default: [1],
+      validate: {
+        validator: days => days.every(day => Number.isInteger(day) && day >= 0 && day <= 6),
+        message: 'Weekdays must be between 0 and 6.',
+      },
     },
   },
 }, {

@@ -8,7 +8,7 @@ function normalizeWeekDays(input) {
 
 function normalizeStartTime(value) {
   const raw = String(value || '').trim();
-  if (!/^\d{2}:\d{2}$/.test(raw)) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(raw)) {
     return '18:00';
   }
   return raw;
@@ -36,6 +36,14 @@ function normalizeFrequency(value) {
 function normalizeStartDate(value) {
   if (!value) {
     return null;
+  }
+
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      ? date
+      : null;
   }
 
   const candidate = value instanceof Date ? new Date(value.getTime()) : new Date(String(value));

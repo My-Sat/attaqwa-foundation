@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "test": "node --test test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js test/sessionScheduleService.test.js test/sessionSubscribers.test.js",
+    "test:unit": "node --test test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js",
+    "test:integration": "node --test test/classSessionSchedule.integration.test.js",
     "start": "node ./bin/www",
     "dev": "npx nodemon ./bin/www",
     "serverstart": "DEBUG=express-locallibrary-tutorial:* npm run dev"
@@ -29,6 +32,8 @@
     "twilio": "^5.4.0"
   },
   "devDependencies": {
+    "jsdom": "^26.1.0",
+    "mongodb-memory-server-core": "^10.4.3",
     "nodemon": "^3.1.7"
   }
 }

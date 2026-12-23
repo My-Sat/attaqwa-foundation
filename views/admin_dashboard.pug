@@ -158,6 +158,7 @@ block content
           button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
         form#classSessionForm
           .modal-body
+            p.small.text-muted All sessions share one timetable. Recurring times cannot overlap; back-to-back sessions are allowed.
             .mb-3
               label.form-label(for="classSessionTitle") Session Title
               input#classSessionTitle.form-control(type="text" name="title" required)
@@ -199,6 +200,7 @@ block content
                     )
                     label.form-check-label(for=`classSessionWeekDay${dayValue}`)= dayLabel
             p#classSessionModalFeedback.admin-feedback.d-none
+            #classSessionConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
           .modal-footer
             button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
             button.btn.admin-btn(type="submit") Save Session
@@ -212,6 +214,7 @@ block content
         form#classSessionEditForm
           input#classSessionEditId(type="hidden" name="sessionId")
           .modal-body
+            p.small.text-muted Changes are checked against all other sessions, including daily and overnight classes.
             .mb-3
               label.form-label(for="classSessionEditTitle") Session Title
               input#classSessionEditTitle.form-control(type="text" name="title" required)
@@ -252,6 +255,7 @@ block content
                     )
                     label.form-check-label(for=`classSessionEditWeekDay${dayValue}`)= dayLabel
             p#classSessionEditModalFeedback.admin-feedback.d-none
+            #classSessionEditConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
           .modal-footer
             button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
             button.btn.admin-btn(type="submit") Save Changes
@@ -304,12 +308,13 @@ block content
     .modal-dialog.modal-lg
       .modal-content
         .modal-header
-          h5#classSessionUsersModalLabel.modal-title Session Users
+          h5#classSessionUsersModalLabel.modal-title Active Subscribers
           button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
         .modal-body
           p#classSessionUsersTitle.fw-bold.mb-3
+          p.small.text-muted Only approved subscribers with unexpired access are shown.
           ul#classSessionUsersList.admin-item-list
-            li.text-muted Loading users...
+            li.text-muted Loading active subscribers...
 
   .modal.fade#deleteConfirmModal(tabindex="-1" aria-labelledby="deleteConfirmModalLabel" aria-hidden="true")
     .modal-dialog
@@ -324,4 +329,5 @@ block content
           button#deleteConfirmButton.btn.btn-danger(type="button") Delete
 
 block scripts
+  script(src="/javascripts/sessionScheduleFeedback.js")
   script(src="/javascripts/adminDashboard.js")
