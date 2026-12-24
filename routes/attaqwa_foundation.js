@@ -13,6 +13,7 @@ const articleController = require('../controllers/article');
 const liveClassController = require('../controllers/live_class'); 
 const searchController = require("../controllers/searchController");
 const adminDashboardController = require('../controllers/adminDashboard');
+const dashboardController = require('../controllers/dashboard');
 const postController = require('../controllers/post');
 const seoController = require('../controllers/seo');
 const isAuthenticated = require("../middleware/userSessionAuth");
@@ -21,7 +22,18 @@ const isAnySessionAuthenticated = require('../middleware/anySessionAuth');
 const express = require("express");
 const router = express.Router();
 
-const redirectDeprecatedToDashboard = (req, res) => res.redirect('/dashboard');
+const redirectDeprecatedToDashboard = (req, res) => {
+  const destinations = {
+    all_class_sessions: 'sessions', class_session: 'sessions', add_session: 'sessions',
+    add_category: 'videos?tab=categories', delete_category: 'videos?tab=categories',
+    add_video: 'videos', delete_video_list: 'videos', delete_video: 'videos',
+    delete_article: 'articles', edit_article: 'articles', update_article: 'articles',
+    delete_admin: 'admins', manage_questions: 'questions', answer_question: 'questions', delete_question: 'questions',
+    registration_fee: 'sessions',
+  };
+  const target = destinations[req.path.split('/')[1]];
+  return res.redirect(target ? `/dashboard/${target}` : '/dashboard');
+};
 
 /* GET home page. */
 router.get("/", index_controller.index);
@@ -45,7 +57,7 @@ router.post('/register', isAuthenticated, sessionController.postClassSessionRegi
 router.get('/my_class_sessions', isAuthenticated, sessionController.getMyClassSessions);
 
 // Display pending registrations
-router.get('/registrations/pending', isAdmin, sessionController.getPendingRegistrations);
+router.get('/registrations/pending', isAdmin, (req, res) => res.redirect('/dashboard/registrations'));
 
 // Handle code assignment
 router.post('/registrations/pending', isAdmin, sessionController.postPendingRegistrations);
@@ -121,8 +133,8 @@ router.post('/signup',validateUserSignUp, userAccount.postUserSignUp);
 
 router.get('/user_signup_success', userAccount.getUserSignUpSuccess);
 
-router.get('/user_messages', userAccount.getUserMessages);
-router.get('/messages/:id/open', isAuthenticated, userAccount.openUserMessage);
+router.get('/user_messages', isAnySessionAuthenticated, userAccount.getUserMessages);
+router.get('/messages/:id/open', isAnySessionAuthenticated, userAccount.openUserMessage);
 router.get('/settings/password', isAuthenticated, userAccount.getPasswordSettings);
 router.post('/settings/password', isAuthenticated, userAccount.postPasswordSettings);
 
@@ -136,7 +148,12 @@ router.get('/admin/settings/password', isAdmin, adminAccount.getPasswordSettings
 router.post('/admin/settings/password', isAdmin, adminAccount.postPasswordSettings);
 
 // GET: Admin Dashboard
-router.get('/dashboard',isAdmin, adminAccount.getAdminDashboard);
+router.get('/dashboard', isAdmin, dashboardController.getPage);
+router.get('/dashboard/registrations', isAdmin, sessionController.getPendingRegistrations);
+router.post('/dashboard/registrations', isAdmin, sessionController.postPendingRegistrations);
+router.get('/dashboard/:section', isAdmin, dashboardController.getPage);
+router.get('/api/admin/dashboard/badges', isAdmin, dashboardController.getBadges);
+router.get('/api/admin/dashboard/overview', isAdmin, dashboardController.getOverview);
 router.get('/api/admin/video-categories', isAdmin, adminDashboardController.getVideoCategories);
 router.post('/api/admin/video-categories', isAdmin, adminDashboardController.createVideoCategory);
 router.put('/api/admin/video-categories/:id', isAdmin, adminDashboardController.updateVideoCategory);

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const pug = require('pug');
+const { dashboardLocals } = require('../utils/dashboardSections');
 const { JSDOM } = require('jsdom');
 const ClassSession = require('../models/class_session');
 const Registration = require('../models/class_registration');
@@ -80,6 +81,7 @@ test('missing or invalid sessions do not query subscribers', async t => {
 for (const hasSubscribers of [true, false]) {
   test(`dashboard View displays the active-subscriber ${hasSubscribers ? 'list' : 'empty state'}`, async t => {
     const html = pug.renderFile('views/admin_dashboard.pug', {
+      ...dashboardLocals('sessions'), dashboardPanel: 'sessions',
       title: 'Dashboard', seo: {}, siteUrl: 'https://example.test', canonicalUrl: '', currentUrl: '',
       isLoggedIn: true, admin: { username: 'Admin' }, user: null, unreadMessages: 0, navMessages: [],
     });
@@ -94,7 +96,7 @@ for (const hasSubscribers of [true, false]) {
         assert.equal(url, `/api/admin/class-sessions/${sessionId}/users`);
         return new Promise(resolve => { resolveSubscribers = resolve; });
       }
-      return { ok: true, json: async () => url === '/api/admin/class-sessions' ? { classSessions: [selected] } : {} };
+      return { ok: true, json: async () => url.startsWith('/api/admin/class-sessions') ? { classSessions: [selected] } : {} };
     };
     window.bootstrap = { Modal: { getOrCreateInstance: element => ({
       show() { element.dispatchEvent(new window.Event('show.bs.modal')); },
@@ -103,6 +105,7 @@ for (const hasSubscribers of [true, false]) {
     if (document.readyState !== 'complete') {
       await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
     }
+    window.eval(fs.readFileSync('public/javascripts/dashboardCollection.js', 'utf8'));
     window.eval(fs.readFileSync('public/javascripts/sessionScheduleFeedback.js', 'utf8'));
     window.eval(fs.readFileSync('public/javascripts/adminDashboard.js', 'utf8'));
     await new Promise(resolve => setImmediate(resolve));

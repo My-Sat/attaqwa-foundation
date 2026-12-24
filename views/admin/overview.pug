@@ -1,0 +1,35 @@
+.dashboard-metrics
+  a.dashboard-metric(href="/dashboard/registrations")
+    span Pending approvals
+    strong(data-dashboard-metric="pendingRegistrations") --
+    small Review registrations
+  a.dashboard-metric(href="/dashboard/questions?status=unanswered")
+    span Unanswered questions
+    strong(data-dashboard-metric="unansweredQuestions") --
+    small Help your community
+  a.dashboard-metric(href="/dashboard/sessions")
+    span Class sessions
+    strong#overviewSessionCount --
+    small Manage your timetable
+  a.dashboard-metric(href="/dashboard/articles?status=draft")
+    span Article drafts
+    strong#overviewDraftCount --
+    small Continue writing
+.dashboard-overview-grid
+  section.dashboard-overview-panel(aria-labelledby="upcomingTitle")
+    .dashboard-panel-heading
+      h2#upcomingTitle Upcoming Classes
+      a(href="/dashboard/sessions") All sessions
+    ul#overviewUpcoming.dashboard-upcoming-list
+      li.text-muted Loading the timetable...
+  .dashboard-overview-aside
+    section.dashboard-overview-panel
+      span.dashboard-eyebrow Right Now
+      h2 Live Classroom
+      p#overviewLiveClass Checking live status...
+      a.btn.admin-btn(href="/dashboard/sessions") Manage Live Class
+    section.dashboard-overview-panel
+      span.dashboard-eyebrow On Your Homepage
+      h2 Public Video
+      p#overviewLiveVideo Checking the next broadcast...
+      a.btn.btn-outline-secondary(href="/dashboard/live-video") Manage Countdown

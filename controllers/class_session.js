@@ -5,6 +5,8 @@ const User = require('../models/users');
 const asyncHandler = require('express-async-handler');
 const { getNextSessionStart, getScheduleSummary, getNormalizedSchedule } = require('../utils/sessionSchedule');
 const { sendHubtelSMS } = require('../utils/hubtelSms');
+const { dashboardLocals } = require('../utils/dashboardSections');
+const { listOptions, readPage } = require('../utils/adminPagination');
 
 // GET: Display registration form
 exports.getClassSessionRegistration = asyncHandler(async (req, res) => {
@@ -116,14 +118,34 @@ exports.postClassSessionRegistration = asyncHandler(async (req, res) => {
 exports.getPendingRegistrations = asyncHandler(async (req, res) => {
   const success = req.flash('success');
   const error = req.flash('error');
-  const registrations = await Registration.find()
+  const options = listOptions({ ...req.query, page: req.query.page || '1' });
+  const status = ['pending', 'active', 'expired', 'all'].includes(req.query.status) ? req.query.status : 'pending';
+  const now = new Date();
+  const filter = status === 'pending' ? { approved: false }
+    : status === 'active' ? { approved: true, accessExpiresAt: { $gt: now } }
+    : status === 'expired' ? { approved: true, $or: [{ accessExpiresAt: { $lte: now } }, { accessExpiresAt: null }] } : {};
+  if (options.regex) {
+    const [users, sessions] = await Promise.all([
+      User.find({ $or: [{ username: options.regex }, { firstName: options.regex }, { surname: options.regex }] }).select('_id').lean(),
+      ClassSession.find({ title: options.regex }).select('_id').lean(),
+    ]);
+    filter.$and = [{ $or: [{ userId: { $in: users.map(user => user._id) } },
+      { classSessionId: { $in: sessions.map(session => session._id) } }, { paymentReference: options.regex }] }];
+  }
+  const { rows: registrations, pagination } = await readPage(Registration, Registration.find(filter)
     .populate('userId', 'username')
     .populate('classSessionId', 'title price accessDurationDays')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1, _id: -1 }), filter, options);
+  const pageUrl = page => `/dashboard/registrations?${new URLSearchParams({ status, q: options.q, page: String(page) })}`;
 
   res.render('admin_session_reg', {
-    title: 'Class Session Registration',
+    ...dashboardLocals('registrations'),
     registrations,
+    pagination,
+    filters: { status, q: options.q },
+    previousUrl: pageUrl(Math.max(1, pagination.page - 1)),
+    nextUrl: pageUrl(pagination.page + 1),
+    returnTo: pageUrl(pagination.page),
     success,
     error,
   });
@@ -131,10 +153,12 @@ exports.getPendingRegistrations = asyncHandler(async (req, res) => {
 
 // POST: Approve registration and grant session-configured access duration
 exports.postPendingRegistrations = asyncHandler(async (req, res) => {
-  const registrationId = (req.body.registrationId || '').trim();
-  if (!registrationId) {
+  const requestedReturn = typeof req.body.returnTo === 'string' ? req.body.returnTo : '';
+  const returnTo = /^\/dashboard\/registrations(?:\?[^\r\n]*)?$/.test(requestedReturn) ? requestedReturn : '/dashboard/registrations';
+  const registrationId = typeof req.body.registrationId === 'string' ? req.body.registrationId.trim() : '';
+  if (!/^[a-f\d]{24}$/i.test(registrationId)) {
     req.flash('error', 'Registration id is required.');
-    return res.redirect('/registrations/pending');
+    return res.redirect(returnTo);
   }
 
   try {
@@ -143,12 +167,16 @@ exports.postPendingRegistrations = asyncHandler(async (req, res) => {
       .populate('classSessionId', 'title accessDurationDays');
     if (!registration) {
       req.flash('error', 'Registration not found.');
-      return res.redirect('/registrations/pending');
+      return res.redirect(returnTo);
+    }
+    if (!registration.userId || !registration.classSessionId) {
+      req.flash('error', 'This registration belongs to a deleted user or session and cannot be approved.');
+      return res.redirect(returnTo);
     }
 
     if (registration.approved && registration.accessExpiresAt && registration.accessExpiresAt > new Date()) {
       req.flash('success', `${registration.userId.username} already has active access until ${registration.accessExpiresAt.toLocaleString()}.`);
-      return res.redirect('/registrations/pending');
+      return res.redirect(returnTo);
     }
 
     const now = new Date();
@@ -189,11 +217,11 @@ exports.postPendingRegistrations = asyncHandler(async (req, res) => {
     if (smsDeliveryFailed) {
       req.flash('error', `Approval succeeded, but SMS alert could not be sent to ${registration.userId.username}.`);
     }
-    res.redirect('/registrations/pending');
+    res.redirect(returnTo);
   } catch (err) {
     console.error('Approval error:', err);
     req.flash('error', 'Failed to approve registration. Please try again later.');
-    res.redirect('/registrations/pending');
+    res.redirect(returnTo);
   }
 });
 

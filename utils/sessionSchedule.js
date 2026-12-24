@@ -102,14 +102,15 @@ function getNextSessionStart(session, fromDateInput) {
       candidate = new Date(anchorDateTime.getTime());
     }
     while (candidate <= fromDate) {
-      candidate = new Date(candidate.getTime() + 24 * 60 * 60 * 1000);
+      candidate = buildDateWithTime(new Date(candidate.getFullYear(), candidate.getMonth(), candidate.getDate() + 1), schedule.startTime);
     }
     return candidate;
   }
 
   const selectedWeekDays = schedule.weekDays.length ? schedule.weekDays : [anchorDate.getDay()];
-  for (let dayOffset = 0; dayOffset <= 21; dayOffset += 1) {
-    const dayCandidate = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() + dayOffset);
+  const searchFrom = anchorDateTime > fromDate ? anchorDate : fromDate;
+  for (let dayOffset = 0; dayOffset <= 7; dayOffset += 1) {
+    const dayCandidate = new Date(searchFrom.getFullYear(), searchFrom.getMonth(), searchFrom.getDate() + dayOffset);
     const dayOfWeek = dayCandidate.getDay();
     if (!selectedWeekDays.includes(dayOfWeek)) {
       continue;

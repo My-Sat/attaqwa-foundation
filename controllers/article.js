@@ -282,7 +282,7 @@ exports.postDeleteArticle = asyncHandler(async (req, res) => {
     return res.status(404).send("Article not found or couldn't be deleted.");
   }
 
-  res.redirect('/dashboard');
+  res.redirect('/dashboard/articles');
 });
 
 // GET: Fetch and List All Articles for Edit Selection

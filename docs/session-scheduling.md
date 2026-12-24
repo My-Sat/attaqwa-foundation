@@ -1,5 +1,8 @@
 # Session scheduling
 
+For instructor assignment, recurring one-hour notifications, and worker deployment,
+see [Session reminders](session-reminders.md).
+
 Both dashboard session endpoints (`POST /api/admin/class-sessions` and
 `PUT /api/admin/class-sessions/:id`) validate and save through
 `services/classSessionSchedule.js`.

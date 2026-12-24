@@ -1,0 +1,32 @@
+.modal.fade#categoryModal(tabindex="-1" aria-labelledby="categoryModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#categoryModalLabel.modal-title Add Category
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#categoryForm
+        .modal-body
+          .mb-3
+            label.form-label(for="categoryTitle") Category Title
+            input#categoryTitle.form-control(type="text" name="title" placeholder="e.g. Quran Reflections" required)
+          p#categoryModalFeedback.admin-feedback.d-none
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Category
+
+.modal.fade#categoryEditModal(tabindex="-1" aria-labelledby="categoryEditModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#categoryEditModalLabel.modal-title Edit Category
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#categoryEditForm
+        input#categoryEditId(type="hidden" name="categoryId")
+        .modal-body
+          .mb-3
+            label.form-label(for="categoryEditTitle") Category Title
+            input#categoryEditTitle.form-control(type="text" name="title" required)
+          p#categoryEditModalFeedback.admin-feedback.d-none
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Changes

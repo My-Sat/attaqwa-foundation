@@ -5,19 +5,17 @@
     const adminList = document.getElementById('adminList');
     const questionList = document.getElementById('questionList');
     const answerQuestionsBtn = document.getElementById('answerQuestionsBtn');
-    const answerQuestionsCount = document.getElementById('answerQuestionsCount');
     const articleList = document.getElementById('articleList');
     const classList = document.getElementById('classList');
     const liveClassStatusElement = document.getElementById('liveClassStatus');
     const endLiveClassBtn = document.getElementById('endLiveClassBtn');
     const joinLiveClassBtn = document.getElementById('joinLiveClassBtn');
-    const approveRegistrationsCount = document.getElementById('approveRegistrationsCount');
     const liveStreamScheduleStatusElement = document.getElementById('liveStreamScheduleStatus');
     const clearLiveStreamScheduleBtn = document.getElementById('clearLiveStreamScheduleBtn');
 
-    if (!categoryList || !videoList || !adminList || !questionList || !articleList || !classList) {
-      return;
-    }
+    const root = document.querySelector('[data-dashboard-panel]');
+    if (!root) return;
+    const section = root.dataset.dashboardPanel;
 
     const categoryFilter = document.getElementById('videoCategoryFilter');
     const categorySelect = document.getElementById('videoCategory');
@@ -31,6 +29,7 @@
     const classSessionPrice = document.getElementById('classSessionPrice');
     const classSessionAccessDurationDays = document.getElementById('classSessionAccessDurationDays');
     const classSessionAlertAdmin = document.getElementById('classSessionAlertAdmin');
+    const classSessionInstructors = document.getElementById('classSessionInstructors');
     const classSessionStartDate = document.getElementById('classSessionStartDate');
     const classSessionStartTime = document.getElementById('classSessionStartTime');
     const classSessionDurationMinutes = document.getElementById('classSessionDurationMinutes');
@@ -45,6 +44,7 @@
     const classSessionEditPrice = document.getElementById('classSessionEditPrice');
     const classSessionEditAccessDurationDays = document.getElementById('classSessionEditAccessDurationDays');
     const classSessionEditAlertAdmin = document.getElementById('classSessionEditAlertAdmin');
+    const classSessionEditInstructors = document.getElementById('classSessionEditInstructors');
     const classSessionEditStartDate = document.getElementById('classSessionEditStartDate');
     const classSessionEditStartTime = document.getElementById('classSessionEditStartTime');
     const classSessionEditDurationMinutes = document.getElementById('classSessionEditDurationMinutes');
@@ -151,6 +151,7 @@
       videos: [],
       admins: [],
       questions: [],
+      answerQueue: [],
       articles: [],
       classSessions: [],
       liveClassStatus: {
@@ -163,9 +164,24 @@
         note: '',
         updatedAt: null,
       },
-      pendingRegistrationsCount: 0,
       activeCategory: '',
     };
+
+    const collection = window.createDashboardCollection ? window.createDashboardCollection(refreshSection) : null;
+
+    async function collectionRequest(url, list) {
+      const current = collection && collection.revision();
+      const payload = await request(list && collection ? collection.url(url) : url);
+      if (list && collection) {
+        if (current !== collection.revision()) return null;
+        collection.update(payload.pagination);
+      }
+      return payload;
+    }
+
+    function refreshBadges() {
+      if (window.DashboardShell) return window.DashboardShell.refreshBadges();
+    }
 
     function escapeHtml(value) {
       return String(value)
@@ -398,6 +414,7 @@
         headers: { 'Content-Type': 'application/json' },
         ...options,
       });
+      if (response.redirected) throw new Error('Your session has expired. Sign in again to continue.');
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -415,10 +432,13 @@
         .map((category) => `<option value="${category._id}">${escapeHtml(category.title)}</option>`)
         .join('');
 
-      categoryFilter.innerHTML = `<option value="">All categories</option>${options}`;
-      categorySelect.innerHTML = `<option value="">Select category</option>${options}`;
+      if (categoryFilter) categoryFilter.innerHTML = `<option value="">All categories</option>${options}`;
+      if (categorySelect) categorySelect.innerHTML = `<option value="">Select category</option>${options}`;
 
-      if (state.activeCategory) {
+      if (categoryFilter && collection) {
+        state.activeCategory = collection.filters().category;
+      }
+      if (categoryFilter && state.activeCategory) {
         categoryFilter.value = state.activeCategory;
       }
     }
@@ -445,9 +465,49 @@
           classSessionEditAlertAdmin.value = selectedValue;
         }
       }
+      [classSessionInstructors, classSessionEditInstructors].forEach(container => {
+        if (!container) return;
+        const selected = getInstructorIds(container);
+        container.replaceChildren();
+        state.admins.forEach(admin => {
+          const row = document.createElement('div');
+          row.className = 'form-check';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.name = 'instructorIds';
+          input.value = String(admin._id);
+          input.id = `${container.id}-${admin._id}`;
+          input.className = 'form-check-input';
+          input.checked = selected.includes(String(admin._id));
+          const label = document.createElement('label');
+          label.className = 'form-check-label';
+          label.htmlFor = input.id;
+          label.textContent = admin.username;
+          row.append(input, label);
+          container.append(row);
+        });
+        if (!state.admins.length) container.textContent = 'No admins available.';
+        updateInstructorSummary(container);
+      });
     }
 
+    function getInstructorIds(container) {
+      return container ? Array.from(container.querySelectorAll('input:checked'), input => input.value) : [];
+    }
+
+    function updateInstructorSummary(container) {
+      if (!container) return;
+      const count = getInstructorIds(container).length;
+      container.parentElement.querySelector('summary').textContent = count
+        ? `${count} instructor${count === 1 ? '' : 's'} selected` : 'Select instructors';
+    }
+
+    [classSessionInstructors, classSessionEditInstructors].forEach(container => {
+      if (container) container.addEventListener('change', () => updateInstructorSummary(container));
+    });
+
     function renderCategories() {
+      if (!categoryList) return;
       if (!state.categories.length) {
         categoryList.innerHTML = '<li class="text-muted">No categories added yet.</li>';
         return;
@@ -486,6 +546,7 @@
     }
 
     function renderVideos() {
+      if (!videoList) return;
       if (!state.videos.length) {
         videoList.innerHTML = '<li class="text-muted">No videos found for this selection.</li>';
         return;
@@ -524,6 +585,7 @@
     }
 
     function renderAdmins() {
+      if (!adminList) return;
       if (!state.admins.length) {
         adminList.innerHTML = '<li class="text-muted">No admins found.</li>';
         return;
@@ -546,17 +608,7 @@
     }
 
     function renderQuestions() {
-      if (answerQuestionsCount) {
-        const unansweredCount = state.questions.filter((item) => !item.isAnswered).length;
-        if (unansweredCount > 0) {
-          answerQuestionsCount.textContent = String(unansweredCount);
-          answerQuestionsCount.classList.remove('d-none');
-        } else {
-          answerQuestionsCount.textContent = '0';
-          answerQuestionsCount.classList.add('d-none');
-        }
-      }
-
+      if (!questionList) return;
       if (!state.questions.length) {
         questionList.innerHTML = '<li class="text-muted">No questions found.</li>';
         return;
@@ -599,6 +651,7 @@
     }
 
     function renderArticles() {
+      if (!articleList) return;
       if (!state.articles.length) {
         articleList.innerHTML = '<li class="text-muted">No articles found.</li>';
         return;
@@ -637,6 +690,7 @@
     }
 
     function renderClassSessions() {
+      if (!classList) return;
       if (!state.classSessions.length) {
         classList.innerHTML = '<li class="text-muted">No class sessions found.</li>';
         return;
@@ -652,6 +706,7 @@
                 <small class="text-muted">${session.registrationCount} registration(s) | ${escapeHtml(formatMoney(session.price))}</small>
                 <small class="d-block text-muted">Access: ${escapeHtml(String(session.accessDurationDays || 30))} day(s)</small>
                 <small class="d-block text-muted">Approval alert admin: ${escapeHtml(session.registrationAlertAdmin && session.registrationAlertAdmin.username ? session.registrationAlertAdmin.username : 'Not set')}</small>
+                <small class="d-block text-muted">Instructors: ${escapeHtml((session.instructors || []).map(admin => admin.username).join(', ') || 'Not assigned - edit to enable instructor reminders')}</small>
                 <small class="d-block text-muted">${escapeHtml(session.scheduleSummary || 'Schedule not configured')}</small>
                 <small class="d-block text-muted">Duration: ${escapeHtml(String(session.schedule && session.schedule.durationMinutes ? session.schedule.durationMinutes : 60))} min</small>
                 ${session.isLiveActive ? '<small class="d-block text-success fw-bold">Live now</small>' : ''}
@@ -771,34 +826,40 @@
     }
 
     async function loadCategories() {
-      const payload = await request('/api/admin/video-categories');
+      if (!categoryList && !categorySelect) return;
+      const payload = await collectionRequest('/api/admin/video-categories', categoryList);
+      if (!payload) return;
       state.categories = payload.categories || [];
       renderCategories();
       renderCategoryOptions();
     }
 
     async function loadVideos() {
-      const query = state.activeCategory ? `?category=${encodeURIComponent(state.activeCategory)}` : '';
-      const payload = await request(`/api/admin/videos${query}`);
+      if (!videoList) return;
+      const payload = await collectionRequest('/api/admin/videos', videoList);
+      if (!payload) return;
       state.videos = payload.videos || [];
       renderVideos();
     }
 
     async function loadAdmins() {
-      const payload = await request('/api/admin/admins');
+      if (!adminList && !classSessionAlertAdmin) return;
+      const payload = await collectionRequest('/api/admin/admins', adminList);
+      if (!payload) return;
       state.admins = payload.admins || [];
       renderAdmins();
       renderClassSessionAlertAdminOptions();
     }
 
     async function loadQuestions() {
-      const payload = await request('/api/admin/questions');
+      const payload = await collectionRequest('/api/admin/questions', questionList);
+      if (!payload) return;
       state.questions = payload.questions || [];
       renderQuestions();
     }
 
     function getQuestionById(id) {
-      return state.questions.find((item) => String(item._id) === String(id));
+      return state.questions.concat(state.answerQueue).find((item) => String(item._id) === String(id));
     }
 
     function syncQuestionAnswerFormById(id) {
@@ -817,7 +878,7 @@
       const includeOnlyUnanswered = Boolean(options && options.includeOnlyUnanswered);
       const selectedId = options && options.selectedId ? options.selectedId : '';
       const sourceList = includeOnlyUnanswered
-        ? state.questions.filter((item) => !item.isAnswered)
+        ? state.answerQueue.filter((item) => !item.isAnswered)
         : state.questions.slice();
 
       if (!questionAnswerSelect || !sourceList.length) {
@@ -870,13 +931,18 @@
     }
 
     async function loadArticles() {
-      const payload = await request('/api/admin/articles');
+      const payload = await collectionRequest('/api/admin/articles', articleList);
+      if (!payload) return;
       state.articles = payload.articles || [];
       renderArticles();
     }
 
     async function loadClassSessions() {
-      const payload = await request('/api/admin/class-sessions');
+      const payload = await collectionRequest('/api/admin/class-sessions', classList);
+      if (!payload) return;
+      if (payload.timeZone) document.querySelectorAll('[data-session-timezone]').forEach(element => {
+        element.textContent = `All session times: ${payload.timeZone}`;
+      });
       state.classSessions = payload.classSessions || [];
       renderClassSessions();
     }
@@ -903,45 +969,21 @@
       renderLiveStreamScheduleStatus();
     }
 
-    function renderPendingRegistrationsCount() {
-      if (!approveRegistrationsCount) {
-        return;
-      }
-
-      const count = Number.isFinite(Number(state.pendingRegistrationsCount))
-        ? Number(state.pendingRegistrationsCount)
-        : 0;
-
-      if (count > 0) {
-        approveRegistrationsCount.textContent = String(count);
-        approveRegistrationsCount.classList.remove('d-none');
-      } else {
-        approveRegistrationsCount.textContent = '0';
-        approveRegistrationsCount.classList.add('d-none');
-      }
+    async function refreshSection() {
+      const loaders = {
+        admins: [loadAdmins],
+        questions: [loadQuestions],
+        articles: [loadArticles],
+        sessions: [loadAdmins, loadLiveClassStatus, loadClassSessions],
+        categories: [loadCategories],
+        videos: [loadCategories, loadVideos],
+        'live-video': [loadLiveStreamSchedule],
+      };
+      await Promise.all((loaders[section] || []).map(load => load()));
+      await refreshBadges();
     }
 
-    async function loadPendingRegistrationsCount() {
-      const payload = await request('/api/admin/registrations/pending/count');
-      state.pendingRegistrationsCount = Number(payload.pendingCount) || 0;
-      renderPendingRegistrationsCount();
-    }
-
-    async function refreshAll() {
-      await Promise.all([
-        loadCategories(),
-        loadVideos(),
-        loadAdmins(),
-        loadQuestions(),
-        loadArticles(),
-        loadLiveClassStatus(),
-        loadLiveStreamSchedule(),
-        loadPendingRegistrationsCount(),
-        loadClassSessions(),
-      ]);
-    }
-
-    categoryForm.addEventListener('submit', async (event) => {
+    categoryForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
       clearFeedback(categoryModalFeedback);
       clearFeedback(categoryFeedback);
@@ -1010,7 +1052,7 @@
       });
     }
 
-    videoForm.addEventListener('submit', async (event) => {
+    videoForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
       clearFeedback(videoModalFeedback);
       clearFeedback(videoFeedback);
@@ -1067,6 +1109,7 @@
       const scheduleStartTime = (startTimeInput && startTimeInput.value ? startTimeInput.value : '').trim();
       const durationMinutes = durationInput && durationInput.value ? Number(durationInput.value) : NaN;
       const registrationAlertAdminId = (alertAdminInput && alertAdminInput.value ? alertAdminInput.value : '').trim();
+      const instructorIds = getInstructorIds(mode === 'edit' ? classSessionEditInstructors : classSessionInstructors);
       const frequency = (frequencyInput && frequencyInput.value ? frequencyInput.value : 'weekly').trim().toLowerCase() === 'daily'
         ? 'daily'
         : 'weekly';
@@ -1083,6 +1126,9 @@
       }
       if (!registrationAlertAdminId) {
         return { error: 'Select an admin to receive registration approval alerts.' };
+      }
+      if (!instructorIds.length) {
+        return { error: 'Select at least one instructor for class reminders.' };
       }
       if (!scheduleStartDate) {
         return { error: 'Session start date is required.' };
@@ -1103,6 +1149,7 @@
           price,
           accessDurationDays: Math.round(accessDurationDays),
           registrationAlertAdminId,
+          instructorIds,
           scheduleStartDate,
           scheduleStartTime,
           durationMinutes: Math.round(durationMinutes),
@@ -1166,6 +1213,7 @@
           });
 
           classSessionForm.reset();
+          updateInstructorSummary(classSessionInstructors);
           if (classSessionFrequency) {
             classSessionFrequency.value = 'weekly';
             toggleWeekDaysGroup(classSessionWeekDaysGroup, classSessionFrequency.value);
@@ -1234,6 +1282,7 @@
           });
 
           classSessionEditForm.reset();
+          updateInstructorSummary(classSessionEditInstructors);
           hideModal(classSessionEditModal, classSessionEditModalElement);
           await loadLiveClassStatus();
           await loadClassSessions();
@@ -1306,7 +1355,9 @@
 
           questionAnswerForm.reset();
           hideModal(questionAnswerModal, questionAnswerModalElement);
+          state.answerQueue = [];
           await loadQuestions();
+          await refreshBadges();
           showFeedback(questionFeedback, 'Answer updated successfully.', 'success');
         } catch (error) {
           showFeedback(questionAnswerModalFeedback, error.message, 'error');
@@ -1324,27 +1375,26 @@
     }
 
     if (answerQuestionsBtn) {
-      answerQuestionsBtn.addEventListener('click', () => {
-        const unansweredQuestions = state.questions.filter((item) => !item.isAnswered);
-        if (!unansweredQuestions.length) {
-          showFeedback(questionFeedback, 'No questions available to answer.', 'error');
-          return;
+      answerQuestionsBtn.addEventListener('click', async () => {
+        setButtonLoadingState(answerQuestionsBtn, 'Loading questions...');
+        try {
+          const payload = await request('/api/admin/questions?status=unanswered');
+          state.answerQueue = payload.questions || [];
+          if (!state.answerQueue.length) {
+            showFeedback(questionFeedback, 'No questions available to answer.', 'success');
+            await refreshBadges();
+            return;
+          }
+          openQuestionAnswerEditor({ includeOnlyUnanswered: true, selectedId: state.answerQueue[0]._id });
+        } catch (error) {
+          showFeedback(questionFeedback, error.message, 'error');
+        } finally {
+          resetButtonLoadingState(answerQuestionsBtn);
         }
-
-        openQuestionAnswerEditor({
-          includeOnlyUnanswered: true,
-          selectedId: unansweredQuestions[0]._id,
-        });
       });
     }
 
-    categoryFilter.addEventListener('change', async (event) => {
-      state.activeCategory = event.target.value;
-      clearFeedback(videoFeedback);
-      await loadVideos();
-    });
-
-    adminList.addEventListener('click', async (event) => {
+    adminList?.addEventListener('click', async (event) => {
       const button = event.target.closest('[data-action="delete-admin"]');
       if (!button) {
         return;
@@ -1357,14 +1407,14 @@
 
       try {
         await request(`/api/admin/admins/${id}`, { method: 'DELETE' });
-        await refreshAll();
+        await refreshSection();
         showFeedback(adminFeedback, 'Admin deleted successfully.', 'success');
       } catch (error) {
         showFeedback(adminFeedback, error.message, 'error');
       }
     });
 
-    questionList.addEventListener('click', async (event) => {
+    questionList?.addEventListener('click', async (event) => {
       const editButton = event.target.closest('[data-action="edit-answer"]');
       if (editButton) {
         const { id } = editButton.dataset;
@@ -1387,14 +1437,14 @@
 
       try {
         await request(`/api/admin/questions/${id}`, { method: 'DELETE' });
-        await refreshAll();
+        await refreshSection();
         showFeedback(questionFeedback, 'Question deleted successfully.', 'success');
       } catch (error) {
         showFeedback(questionFeedback, error.message, 'error');
       }
     });
 
-    articleList.addEventListener('click', async (event) => {
+    articleList?.addEventListener('click', async (event) => {
       const button = event.target.closest('[data-action="delete-article"]');
       if (!button) {
         return;
@@ -1407,14 +1457,14 @@
 
       try {
         await request(`/api/admin/articles/${id}`, { method: 'DELETE' });
-        await refreshAll();
+        await refreshSection();
         showFeedback(articleFeedback, 'Article deleted successfully.', 'success');
       } catch (error) {
         showFeedback(articleFeedback, error.message, 'error');
       }
     });
 
-    classList.addEventListener('click', async (event) => {
+    classList?.addEventListener('click', async (event) => {
       const startButton = event.target.closest('[data-action="start-class-session"]');
       if (startButton) {
         const { id } = startButton.dataset;
@@ -1496,6 +1546,11 @@
         clearFeedback(classSessionEditModalFeedback);
         classSessionEditId.value = session._id;
         classSessionEditTitle.value = session.title || '';
+        if (classSessionEditInstructors) {
+          const ids = (session.instructors || []).map(admin => String(admin._id));
+          classSessionEditInstructors.querySelectorAll('input').forEach(input => { input.checked = ids.includes(input.value); });
+          updateInstructorSummary(classSessionEditInstructors);
+        }
         if (classSessionEditPrice) {
           classSessionEditPrice.value = Number.isFinite(Number(session.price)) ? Number(session.price).toFixed(2) : '0.00';
         }
@@ -1548,7 +1603,7 @@
 
       try {
         await request(`/api/admin/class-sessions/${id}`, { method: 'DELETE' });
-        await refreshAll();
+        await refreshSection();
         showFeedback(classFeedback, 'Class session deleted successfully.', 'success');
       } catch (error) {
         showFeedback(classFeedback, error.message, 'error');
@@ -1608,7 +1663,7 @@
       });
     }
 
-    categoryList.addEventListener('click', async (event) => {
+    categoryList?.addEventListener('click', async (event) => {
       const editButton = event.target.closest('[data-action="edit-category"]');
       if (editButton) {
         const { id } = editButton.dataset;
@@ -1641,14 +1696,14 @@
         if (state.activeCategory === id) {
           state.activeCategory = '';
         }
-        await refreshAll();
+        await refreshSection();
         showFeedback(categoryFeedback, 'Category deleted successfully.', 'success');
       } catch (error) {
         showFeedback(categoryFeedback, error.message, 'error');
       }
     });
 
-    videoList.addEventListener('click', async (event) => {
+    videoList?.addEventListener('click', async (event) => {
       const previewButton = event.target.closest('[data-action="preview-video"]');
       if (previewButton) {
         const { id } = previewButton.dataset;
@@ -1677,7 +1732,7 @@
 
       try {
         await request(`/api/admin/videos/${id}`, { method: 'DELETE' });
-        await refreshAll();
+        await refreshSection();
         showFeedback(videoFeedback, 'Video deleted successfully.', 'success');
       } catch (error) {
         showFeedback(videoFeedback, error.message, 'error');
@@ -1690,14 +1745,10 @@
       });
     }
 
-    refreshAll().catch((error) => {
-      const message = escapeHtml(error.message);
-      adminList.innerHTML = `<li class="text-danger">${message}</li>`;
-      questionList.innerHTML = `<li class="text-danger">${message}</li>`;
-      articleList.innerHTML = `<li class="text-danger">${message}</li>`;
-      classList.innerHTML = `<li class="text-danger">${message}</li>`;
-      categoryList.innerHTML = `<li class="text-danger">${message}</li>`;
-      videoList.innerHTML = `<li class="text-danger">${message}</li>`;
+    if (collection) collection.refresh();
+    else refreshSection().catch(error => {
+      const target = document.getElementById('dashboardLoadError');
+      if (target) { target.textContent = error.message; target.classList.remove('d-none'); }
     });
   }
 

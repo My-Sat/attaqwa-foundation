@@ -1,0 +1,137 @@
+.modal.fade#classSessionModal(tabindex="-1" aria-labelledby="classSessionModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#classSessionModalLabel.modal-title Add Session
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#classSessionForm
+        .modal-body
+          p.small.text-muted All sessions share one timetable. Recurring times cannot overlap; back-to-back sessions are allowed.
+          .mb-3
+            label.form-label(for="classSessionTitle") Session Title
+            input#classSessionTitle.form-control(type="text" name="title" required)
+          .mb-3
+            label.form-label(for="classSessionPrice") Session Price (GHC)
+            input#classSessionPrice.form-control(type="number" name="price" min="0" step="0.01" placeholder="e.g. 50" required)
+          .mb-3
+            label.form-label(for="classSessionAccessDurationDays") Access Duration (Days)
+            input#classSessionAccessDurationDays.form-control(type="number" name="accessDurationDays" min="1" max="3650" step="1" value="30" required)
+          .mb-3
+            label.form-label(for="classSessionAlertAdmin") Alert Admin for New Registrations
+            select#classSessionAlertAdmin.form-select(name="registrationAlertAdminId" required)
+              option(value="") Select admin
+          fieldset.mb-3
+            legend.form-label.fs-6 Instructors
+            details.instructor-picker
+              summary.form-select Select instructors
+              #classSessionInstructors.instructor-options.border.rounded.p-3
+                p.small.text-muted.mb-0 Loading admins...
+            p.small.text-muted.mt-2 Select one or more teachers. They receive SMS and inbox reminders one hour before each class, separately from approval alerts.
+          .mb-3
+            label.form-label(for="classSessionStartDate") First Session Date
+            input#classSessionStartDate.form-control(type="date" name="scheduleStartDate" required)
+          .mb-3
+            label.form-label(for="classSessionStartTime") Session Start Time
+            input#classSessionStartTime.form-control(type="time" name="scheduleStartTime" required)
+            small.text-muted(data-session-timezone) Times follow the site's configured timezone.
+          .mb-3
+            label.form-label(for="classSessionDurationMinutes") Session Duration (Minutes)
+            input#classSessionDurationMinutes.form-control(type="number" name="durationMinutes" min="15" max="720" step="5" value="60" required)
+          .mb-3
+            label.form-label(for="classSessionFrequency") Frequency
+            select#classSessionFrequency.form-select(name="frequency" required)
+              option(value="weekly" selected) Weekly
+              option(value="daily") Every day
+          .mb-3#classSessionWeekDaysGroup
+            label.form-label Week days (for weekly sessions)
+            .d-flex.flex-wrap.gap-2
+              each dayLabel, dayValue in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+                .form-check
+                  input.form-check-input(
+                    id=`classSessionWeekDay${dayValue}`
+                    type="checkbox"
+                    name="weekDays"
+                    value=dayValue
+                    checked=dayValue === 1
+                  )
+                  label.form-check-label(for=`classSessionWeekDay${dayValue}`)= dayLabel
+          p#classSessionModalFeedback.admin-feedback.d-none
+          #classSessionConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Session
+
+.modal.fade#classSessionEditModal(tabindex="-1" aria-labelledby="classSessionEditModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#classSessionEditModalLabel.modal-title Edit Session
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#classSessionEditForm
+        input#classSessionEditId(type="hidden" name="sessionId")
+        .modal-body
+          p.small.text-muted Changes are checked against all other sessions, including daily and overnight classes.
+          .mb-3
+            label.form-label(for="classSessionEditTitle") Session Title
+            input#classSessionEditTitle.form-control(type="text" name="title" required)
+          .mb-3
+            label.form-label(for="classSessionEditPrice") Session Price (GHC)
+            input#classSessionEditPrice.form-control(type="number" name="price" min="0" step="0.01" required)
+          .mb-3
+            label.form-label(for="classSessionEditAccessDurationDays") Access Duration (Days)
+            input#classSessionEditAccessDurationDays.form-control(type="number" name="accessDurationDays" min="1" max="3650" step="1" required)
+          .mb-3
+            label.form-label(for="classSessionEditAlertAdmin") Alert Admin for New Registrations
+            select#classSessionEditAlertAdmin.form-select(name="registrationAlertAdminId" required)
+              option(value="") Select admin
+          fieldset.mb-3
+            legend.form-label.fs-6 Instructors
+            details.instructor-picker
+              summary.form-select Select instructors
+              #classSessionEditInstructors.instructor-options.border.rounded.p-3
+                p.small.text-muted.mb-0 Loading admins...
+            p.small.text-muted.mt-2 Select one or more teachers. They receive SMS and inbox reminders one hour before each class, separately from approval alerts.
+          .mb-3
+            label.form-label(for="classSessionEditStartDate") First Session Date
+            input#classSessionEditStartDate.form-control(type="date" name="scheduleStartDate" required)
+          .mb-3
+            label.form-label(for="classSessionEditStartTime") Session Start Time
+            input#classSessionEditStartTime.form-control(type="time" name="scheduleStartTime" required)
+            small.text-muted(data-session-timezone) Times follow the site's configured timezone.
+          .mb-3
+            label.form-label(for="classSessionEditDurationMinutes") Session Duration (Minutes)
+            input#classSessionEditDurationMinutes.form-control(type="number" name="durationMinutes" min="15" max="720" step="5" required)
+          .mb-3
+            label.form-label(for="classSessionEditFrequency") Frequency
+            select#classSessionEditFrequency.form-select(name="frequency" required)
+              option(value="weekly") Weekly
+              option(value="daily") Every day
+          .mb-3#classSessionEditWeekDaysGroup
+            label.form-label Week days (for weekly sessions)
+            .d-flex.flex-wrap.gap-2
+              each dayLabel, dayValue in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+                .form-check
+                  input.form-check-input(
+                    id=`classSessionEditWeekDay${dayValue}`
+                    type="checkbox"
+                    name="weekDays"
+                    value=dayValue
+                  )
+                  label.form-check-label(for=`classSessionEditWeekDay${dayValue}`)= dayLabel
+          p#classSessionEditModalFeedback.admin-feedback.d-none
+          #classSessionEditConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Changes
+
+.modal.fade#classSessionUsersModal(tabindex="-1" aria-labelledby="classSessionUsersModalLabel" aria-hidden="true")
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5#classSessionUsersModalLabel.modal-title Active Subscribers
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      .modal-body
+        p#classSessionUsersTitle.fw-bold.mb-3
+        p.small.text-muted Only approved subscribers with unexpired access are shown.
+        ul#classSessionUsersList.admin-item-list
+          li.text-muted Loading active subscribers...

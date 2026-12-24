@@ -24,7 +24,7 @@ function fixture() {
   const operations = [];
   const token = {};
   let nextId = 1;
-  const state = { adminExists: true, transactionError: null, initializationError: null };
+  const state = { adminExists: true, instructorCount: 1, transactionError: null, initializationError: null };
   class SessionModel {
     constructor(data) {
       this._id = String(nextId++).padStart(24, '0');
@@ -42,8 +42,9 @@ function fixture() {
       assert.equal(session, null);
       operations.push('detach');
     }
-    async populate() {
-      this.registrationAlertAdminId = { _id: '111111111111111111111111', username: 'Test Admin' };
+    async populate(path) {
+      if (path === 'registrationAlertAdminId') this.registrationAlertAdminId = { _id: '111111111111111111111111', username: 'Test Admin' };
+      if (path === 'instructorIds') this.instructorIds = this.instructorIds.map(id => ({ _id: id, username: 'Teacher' }));
     }
     static findById(id) {
       return { async session(session) {
@@ -99,8 +100,9 @@ function fixture() {
     'sanitize-html': {},
     '../services/classSessionSchedule': service,
     '../utils/sessionSchedule': scheduleUtils,
+    '../utils/adminPagination': require('../utils/adminPagination'),
     '../models/class_session': SessionModel,
-    '../models/admin': { exists: async () => state.adminExists },
+    '../models/admin': { exists: async () => state.adminExists, countDocuments: async () => state.instructorCount },
     '../models/class_registration': { countDocuments: async () => 0 },
   };
   for (const name of ['addVideo', 'videoCategory', 'question', 'article', 'live_class_state', 'live_stream_schedule', 'messages']) {
@@ -110,6 +112,7 @@ function fixture() {
   const body = overrides => ({
     title: 'Monday class', price: 50, accessDurationDays: 30,
     registrationAlertAdminId: '111111111111111111111111', scheduleStartDate: '2026-12-28',
+    instructorIds: ['111111111111111111111111'],
     scheduleStartTime: '09:00', durationMinutes: 60, frequency: 'weekly', weekDays: [1], ...overrides,
   });
   async function save(overrides = {}, id) {
@@ -130,6 +133,22 @@ test('save acquires the shared guard before reading and writing in the same tran
   const { operations, save } = fixture();
   assert.equal((await save()).statusCode, 201);
   assert.deepEqual(operations, ['initialize', 'guard-write', 'read-timetable', 'save', 'commit', 'detach']);
+});
+
+test('instructor assignment is validated, deduplicated and kept separate from the alert admin', async () => {
+  const { save, records, state } = fixture();
+  assert.equal((await save({ instructorIds: [] })).statusCode, 400);
+  assert.equal((await save({ instructorIds: ['invalid'] })).statusCode, 400);
+  state.instructorCount = 0;
+  assert.equal((await save()).statusCode, 400);
+  assert.equal(records.size, 0);
+  state.instructorCount = 1;
+  const teacherId = '222222222222222222222222';
+  const created = await save({ instructorIds: [teacherId, teacherId] });
+  assert.equal(created.statusCode, 201);
+  assert.deepEqual(created.body.classSession.instructors, [{ _id: teacherId, username: 'Teacher' }]);
+  assert.equal(created.body.classSession.registrationAlertAdmin._id, '111111111111111111111111');
+  assert.deepEqual(records.get(created.body.classSession._id).instructorIds, [teacherId]);
 });
 
 test('create returns 409 with conflicts and verified alternatives without inserting', async () => {

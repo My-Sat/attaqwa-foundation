@@ -11,6 +11,7 @@ const LiveStreamSchedule = require('../models/live_stream_schedule');
 const Message = require('../models/messages');
 const sanitizeHtml = require('sanitize-html');
 const { saveClassSession, ScheduleSaveError } = require('../services/classSessionSchedule');
+const { listOptions, pageInfo, readPage } = require('../utils/adminPagination');
 const {
   normalizeWeekDays,
   normalizeStartDate,
@@ -96,6 +97,11 @@ function getSessionPrice(value) {
 function parseClassSessionPayload(body) {
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const registrationAlertAdminId = (body.registrationAlertAdminId || '').toString().trim();
+  const rawInstructors = Array.isArray(body.instructorIds) ? body.instructorIds : [body.instructorIds];
+  if (!rawInstructors.length || rawInstructors.some(id => typeof id !== 'string' || !/^[a-f\d]{24}$/i.test(id))) {
+    return { error: 'Select at least one valid instructor for class reminders.' };
+  }
+  const instructorIds = [...new Set(rawInstructors.map(id => id.toLowerCase()))];
   const rawStartDate = (body.scheduleStartDate || '').toString().trim();
   const rawStartTime = (body.scheduleStartTime || '').toString().trim();
   const price = getSessionPrice(body.price);
@@ -158,6 +164,7 @@ function parseClassSessionPayload(body) {
   return {
     title,
     registrationAlertAdminId,
+    instructorIds,
     price,
     accessDurationDays: Math.round(rawAccessDurationDays),
     schedule: {
@@ -184,6 +191,10 @@ function buildClassSessionResponse(session, registrationCount, activeSessionId) 
       }
       : null,
     registrationCount,
+    instructors: (session.instructorIds || []).map(admin => ({
+      _id: admin._id || admin,
+      username: admin.username || '',
+    })),
     schedule: {
       startDate: schedule.startDate,
       startTime: schedule.startTime,
@@ -197,7 +208,13 @@ function buildClassSessionResponse(session, registrationCount, activeSessionId) 
 }
 
 exports.getVideoCategories = asyncHandler(async (req, res) => {
+  const options = listOptions(req.query);
+  const filter = options.regex ? { title: options.regex } : {};
+  const pagination = options.enabled ? pageInfo(await VideoCategory.countDocuments(filter), options) : undefined;
   const categories = await VideoCategory.aggregate([
+    { $match: filter },
+    { $sort: { title: 1, _id: 1 } },
+    ...(pagination ? [{ $skip: (pagination.page - 1) * pagination.limit }, { $limit: pagination.limit }] : []),
     {
       $lookup: {
         from: 'videos',
@@ -212,10 +229,10 @@ exports.getVideoCategories = asyncHandler(async (req, res) => {
         videoCount: { $size: '$videos' },
       },
     },
-    { $sort: { title: 1 } },
+    { $sort: { title: 1, _id: 1 } },
   ]);
 
-  res.json({ categories });
+  res.json({ categories, pagination });
 });
 
 exports.createVideoCategory = asyncHandler(async (req, res) => {
@@ -292,17 +309,24 @@ exports.deleteVideoCategory = asyncHandler(async (req, res) => {
 
 exports.getVideos = asyncHandler(async (req, res) => {
   const filter = {};
-  const categoryId = (req.query.category || '').trim();
+  const options = listOptions(req.query);
+  if (options.regex) filter.title = options.regex;
+  const categoryId = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+  if (req.query.category && typeof req.query.category !== 'string') {
+    return res.status(400).json({ error: 'Invalid category.' });
+  }
 
   if (categoryId) {
+    if (!/^[a-f\d]{24}$/i.test(categoryId)) return res.status(400).json({ error: 'Invalid category.' });
     filter.category = categoryId;
   }
 
-  const videos = await Video.find(filter)
+  const { rows: videos, pagination } = await readPage(Video, Video.find(filter)
     .populate('category', 'title')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1, _id: -1 }), filter, options);
 
   res.json({
+    pagination,
     videos: videos.map((video) => ({
       _id: video._id,
       title: video.title,
@@ -361,9 +385,12 @@ exports.deleteVideo = asyncHandler(async (req, res) => {
 });
 
 exports.getAdmins = asyncHandler(async (req, res) => {
-  const admins = await Admin.find({}, 'username').sort({ username: 1 });
+  const options = listOptions(req.query);
+  const filter = options.regex ? { username: options.regex } : {};
+  const { rows: admins, pagination } = await readPage(Admin, Admin.find(filter, 'username').sort({ username: 1, _id: 1 }), filter, options);
 
   res.json({
+    pagination,
     admins: admins.map((admin) => ({
       _id: admin._id,
       username: admin.username,
@@ -394,11 +421,16 @@ exports.deleteAdmin = asyncHandler(async (req, res) => {
 });
 
 exports.getQuestions = asyncHandler(async (req, res) => {
-  const questions = await Question.find()
+  const options = listOptions(req.query);
+  const filter = options.regex ? { question: options.regex } : {};
+  if (req.query.status === 'unanswered') filter.isAnswered = { $ne: true };
+  if (req.query.status === 'answered') filter.isAnswered = true;
+  const { rows: questions, pagination } = await readPage(Question, Question.find(filter)
     .populate('userId', 'username')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1, _id: -1 }), filter, options);
 
   res.json({
+    pagination,
     questions: questions.map((question) => ({
       _id: question._id,
       question: question.question,
@@ -478,9 +510,15 @@ exports.deleteQuestion = asyncHandler(async (req, res) => {
 });
 
 exports.getArticles = asyncHandler(async (req, res) => {
-  const articles = await Article.find({}, 'title createdAt updatedAt status publishedAt').sort({ updatedAt: -1 });
+  const options = listOptions(req.query);
+  const filter = options.regex ? { title: options.regex } : {};
+  if (req.query.status === 'draft') filter.status = 'draft';
+  if (req.query.status === 'published') filter.status = { $ne: 'draft' };
+  const { rows: articles, pagination } = await readPage(Article,
+    Article.find(filter, 'title createdAt updatedAt status publishedAt').sort({ updatedAt: -1, _id: -1 }), filter, options);
 
   res.json({
+    pagination,
     articles: articles.map((article) => ({
       _id: article._id,
       title: article.title,
@@ -579,34 +617,38 @@ exports.deleteArticle = asyncHandler(async (req, res) => {
 });
 
 exports.getClassSessions = asyncHandler(async (req, res) => {
+  const options = listOptions(req.query);
+  const filter = options.regex ? { title: options.regex } : {};
   const liveState = await LiveClassState.findOne({}, 'isLive activeSessionId');
   const activeSessionId = liveState && liveState.isLive && liveState.activeSessionId
     ? String(liveState.activeSessionId)
     : '';
-  const [sessions, registrationCounts] = await Promise.all([
-    ClassSession.find()
+  const { rows: sessions, pagination } = await readPage(ClassSession, ClassSession.find(filter)
       .populate('registrationAlertAdminId', 'username')
-      .sort({ title: 1 }),
-    Registration.aggregate([
+      .populate('instructorIds', 'username')
+      .sort({ title: 1, _id: 1 }), filter, options);
+  const registrationCounts = await Registration.aggregate([
+      { $match: { classSessionId: { $in: sessions.map(session => session._id) } } },
       {
         $group: {
           _id: '$classSessionId',
           registrationCount: { $sum: 1 },
         },
       },
-    ]),
-  ]);
+    ]);
 
   const registrationCountMap = new Map(
     registrationCounts.map((item) => [String(item._id), item.registrationCount || 0])
   );
 
   res.json({
+    pagination,
     classSessions: sessions.map((session) => buildClassSessionResponse(
       session,
       registrationCountMap.get(String(session._id)) || 0,
       activeSessionId
     )),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
 });
 
@@ -625,6 +667,9 @@ exports.createClassSession = asyncHandler(async (req, res) => {
   if (!alertAdminExists) {
     return res.status(400).json({ error: 'Selected alert admin does not exist.' });
   }
+  if (await Admin.countDocuments({ _id: { $in: parsed.instructorIds } }) !== parsed.instructorIds.length) {
+    return res.status(400).json({ error: 'One or more selected instructors no longer exist. Refresh and select again.' });
+  }
 
   let classSession;
   try {
@@ -635,6 +680,7 @@ exports.createClassSession = asyncHandler(async (req, res) => {
   }
 
   await classSession.populate('registrationAlertAdminId', 'username');
+  await classSession.populate('instructorIds', 'username');
 
   return res.status(201).json({
     classSession: buildClassSessionResponse(classSession, 0, ''),
@@ -655,6 +701,9 @@ exports.updateClassSession = asyncHandler(async (req, res) => {
   if (!alertAdminExists) {
     return res.status(400).json({ error: 'Selected alert admin does not exist.' });
   }
+  if (await Admin.countDocuments({ _id: { $in: parsed.instructorIds } }) !== parsed.instructorIds.length) {
+    return res.status(400).json({ error: 'One or more selected instructors no longer exist. Refresh and select again.' });
+  }
 
   let updatedSession;
   try {
@@ -666,6 +715,7 @@ exports.updateClassSession = asyncHandler(async (req, res) => {
 
   const registrationCount = await Registration.countDocuments({ classSessionId: id });
   await updatedSession.populate('registrationAlertAdminId', 'username');
+  await updatedSession.populate('instructorIds', 'username');
 
   return res.json({
     classSession: buildClassSessionResponse(updatedSession, registrationCount, ''),

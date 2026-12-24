@@ -1192,3 +1192,11 @@ a:active {
     grid-template-columns: 1fr;
   }
 }
+.instructor-picker summary {
+  cursor: pointer;
+}
+
+.instructor-options {
+  max-height: 14rem;
+  overflow-y: auto;
+}

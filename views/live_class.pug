@@ -12,7 +12,7 @@ block content
         if !isAdminViewer && accessExpiresAt
           p.text-center.text-muted Access valid until #{new Date(accessExpiresAt).toLocaleString()}
         .d-flex.justify-content-center.mb-3
-          a.btn.btn-outline-secondary(href=isAdminViewer ? "/dashboard" : "/") Exit Class
+          a.btn.btn-outline-secondary(href=isAdminViewer ? "/dashboard/sessions" : "/") Exit Class
 
     .row.justify-content-center
       .col-12

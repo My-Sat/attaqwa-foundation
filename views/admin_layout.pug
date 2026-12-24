@@ -1,0 +1,52 @@
+extends layout
+
+block styles
+  link(rel="stylesheet" href="/stylesheets/dashboard.css")
+
+block content
+  .dashboard-shell(data-dashboard-section=dashboardSection data-dashboard-panel=(typeof dashboardPanel !== 'undefined' ? dashboardPanel : dashboardSection))
+    a.dashboard-skip(href="#dashboardWorkspace") Skip dashboard navigation
+    .dashboard-mobile-bar
+      span Dashboard
+      button.btn.btn-outline-secondary(type="button" data-no-loading data-bs-toggle="offcanvas" data-bs-target="#dashboardSidebar" aria-controls="dashboardSidebar")
+        i.bi.bi-list.me-2(aria-hidden="true")
+        | Menu
+    aside#dashboardSidebar.dashboard-sidebar.offcanvas-lg.offcanvas-start(tabindex="-1" aria-labelledby="dashboardNavTitle")
+      .offcanvas-header
+        h2#dashboardNavTitle.offcanvas-title Dashboard
+        button.btn-close(type="button" data-bs-dismiss="offcanvas" data-bs-target="#dashboardSidebar" aria-label="Close dashboard menu" data-no-loading)
+      .offcanvas-body
+        .dashboard-brand
+          span.dashboard-eyebrow At-Taqwa Foundation
+          p Administration
+        nav(aria-label="Dashboard sections")
+          ul.dashboard-nav
+            each item in dashboardSections
+              li
+                a(href=item.href class=(dashboardSection === item.id ? 'is-active' : '') aria-current=(dashboardSection === item.id ? 'page' : undefined))
+                  i.bi(class=item.icon aria-hidden="true")
+                  span= item.label
+                  if item.badge
+                    span.dashboard-nav-badge.d-none(data-dashboard-badge=item.badge aria-label=(item.id === 'questions' ? 'Unanswered questions' : 'Pending registrations'))
+        .dashboard-sidebar-footer
+          a(href="/admin/settings/password")
+            i.bi.bi-gear(aria-hidden="true")
+            | Account Settings
+          a(href="/")
+            i.bi.bi-arrow-up-right-square(aria-hidden="true")
+            | Visit Website
+    section#dashboardWorkspace.dashboard-workspace(tabindex="-1" aria-labelledby="dashboardTitle")
+      header.dashboard-header
+        div
+          p.dashboard-eyebrow Admin Workspace
+          h1#dashboardTitle= dashboardCurrent.label
+          p.dashboard-description= dashboardCurrent.description
+        .dashboard-header-actions
+          block dashboardActions
+      p#dashboardLoadError.alert.alert-danger.d-none(role="alert")
+      block dashboardContent
+  block dashboardModals
+
+block scripts
+  script(src="/javascripts/dashboardShell.js")
+  block dashboardScripts

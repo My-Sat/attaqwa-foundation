@@ -1,0 +1,38 @@
+.modal.fade#videoModal(tabindex="-1" aria-labelledby="videoModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#videoModalLabel.modal-title Add Video
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#videoForm
+        .modal-body
+          .mb-3
+            label.form-label(for="videoTitle") Video Title
+            input#videoTitle.form-control(type="text" name="title" required)
+          .mb-3
+            label.form-label(for="videoCategory") Category
+            select#videoCategory.form-select(name="category" required)
+              option(value="") Select category
+          .mb-3
+            label.form-label(for="youtubeUrl") YouTube URL
+            input#youtubeUrl.form-control(type="url" name="youtubeUrl" placeholder="https://youtube.com/watch?v=..." required)
+          p#videoModalFeedback.admin-feedback.d-none
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Video
+
+.modal.fade#videoPreviewModal(tabindex="-1" aria-labelledby="videoPreviewModalLabel" aria-hidden="true")
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5#videoPreviewModalLabel.modal-title Video Preview
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      .modal-body
+        h6#videoPreviewTitle.mb-3
+        .iframe-container
+          iframe#videoPreviewFrame(
+            src=""
+            frameborder="0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          )

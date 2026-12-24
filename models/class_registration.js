@@ -44,4 +44,6 @@ const registrationSchema = new Schema(
   { timestamps: true }
 );
 
+registrationSchema.index({ classSessionId: 1, approved: 1, accessExpiresAt: 1 });
+
 module.exports = mongoose.model('Registration', registrationSchema);

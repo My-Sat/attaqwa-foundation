@@ -10,6 +10,8 @@ const mongoose = require('mongoose');
 const flash = require('express-flash'); // Import express-flash
 const Message = require('./models/messages');
 const { startAccessExpiryReminderWorker } = require('./services/accessExpiryReminder');
+const { startSessionReminderWorker } = require('./services/sessionStartReminder');
+const { getMessageRecipient } = require('./utils/messageRecipient');
 
 const attaqwaRouter = require("./routes/attaqwa_foundation");
 const usersRouter = require('./routes/users');
@@ -24,6 +26,7 @@ mongoose.connect(mongoDB)
   .then(() => {
     console.log('MongoDB connected');
     startAccessExpiryReminderWorker();
+    if (process.env.SESSION_REMINDERS_IN_WEB !== 'false') startSessionReminderWorker();
   })
   .catch(err => console.error('MongoDB connection error:', err));
 
@@ -100,12 +103,12 @@ app.use(async (req, res, next) => {
   };
 
   // Check for unread messages if the user is logged in
-  if (req.session.user) {
+  const recipient = getMessageRecipient(req.session);
+  if (recipient) {
     try {
-      const userId = req.session.user.id;
       const [unreadCount, navMessages] = await Promise.all([
-        Message.countDocuments({ userId, isRead: false }),
-        Message.find({ userId })
+        Message.countDocuments({ ...recipient, isRead: false }),
+        Message.find(recipient)
           .sort({ createdAt: -1 })
           .limit(6)
           .select('question answer kind isRead createdAt'),

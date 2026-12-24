@@ -51,9 +51,10 @@ html(lang="en")
     link(rel="manifest" href="/site.webmanifest")
     each ld in ldItems
       script(type="application/ld+json")!= JSON.stringify(ld)
+    block styles
 
 
-  body.site-body
+  body.site-body(class=(typeof dashboardSection !== 'undefined' ? 'dashboard-page' : ''))
     // Navbar Section
     nav.navbar.navbar-expand-lg.site-navbar
       .container
@@ -77,10 +78,10 @@ html(lang="en")
         .collapse.navbar-collapse#navbarSupportedContent
           ul.navbar-nav.me-auto.mb-2.mb-lg-0
             li.nav-item
-              a.nav-link.active(aria-current="page" href="/") Home
+                a.nav-link(class=(typeof dashboardSection === 'undefined' ? 'active' : '') aria-current=(typeof dashboardSection === 'undefined' ? 'page' : undefined) href="/") Home
             if isLoggedIn && admin
               li.nav-item
-                a.nav-link(href="/dashboard") Dashboard
+                a.nav-link(class=(typeof dashboardSection !== 'undefined' ? 'active' : '') aria-current=(typeof dashboardSection !== 'undefined' ? 'page' : undefined) href="/dashboard") Dashboard
             li.nav-item
               a.nav-link(href="/donate") Donate
             li.nav-item
@@ -92,22 +93,7 @@ html(lang="en")
 
           // Username and Messages Section
           .d-flex.align-items-center.site-user-actions
-            if isLoggedIn && admin
-              // Admin Username
-              span.site-user-name= admin.username ? admin.username[0].toUpperCase() + admin.username.slice(1).toLowerCase() : ''
-              // Admin Dropdown Menu
-              .dropdown
-                a.nav-link.dropdown-toggle.user-menu-toggle(href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false")
-                  i(class="fas fa-user-circle")
-                ul.dropdown-menu.dropdown-menu-end
-                  li
-                    a.dropdown-item(href="/admin/settings/password") Settings
-                  li
-                    hr.dropdown-divider
-                  li
-                    a.dropdown-item(href="/signout") Sign Out
-            else if isLoggedIn && user
-              // User Messages Dropdown
+            if isLoggedIn && (admin || user)
               .dropdown
                 a.nav-link.dropdown-toggle.messages-link(href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Messages")
                   i(class="fas fa-envelope")
@@ -126,11 +112,26 @@ html(lang="en")
                           small.messages-dropdown-time= navMessage.createdAt ? new Date(navMessage.createdAt).toLocaleString() : ''
                     li
                       hr.dropdown-divider
-                    li
-                      a.dropdown-item.text-center.fw-semibold(href="/user_messages") View all messages
                   else
                     li
                       span.dropdown-item-text.text-muted No messages yet.
+                  li
+                    a.dropdown-item.text-center.fw-semibold(href="/user_messages") View all messages
+            if isLoggedIn && admin
+              // Admin Username
+              span.site-user-name= admin.username ? admin.username[0].toUpperCase() + admin.username.slice(1).toLowerCase() : ''
+              // Admin Dropdown Menu
+              .dropdown
+                a.nav-link.dropdown-toggle.user-menu-toggle(href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false")
+                  i(class="fas fa-user-circle")
+                ul.dropdown-menu.dropdown-menu-end
+                  li
+                    a.dropdown-item(href="/admin/settings/password") Settings
+                  li
+                    hr.dropdown-divider
+                  li
+                    a.dropdown-item(href="/signout") Sign Out
+            else if isLoggedIn && user
               a.nav-link(href="/my_class_sessions") Class
               // User Username
               span.site-user-name= user.username ? user.username[0].toUpperCase() + user.username.slice(1).toLowerCase() : ''

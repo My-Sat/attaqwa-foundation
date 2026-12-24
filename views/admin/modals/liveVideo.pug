@@ -1,0 +1,19 @@
+.modal.fade#liveStreamScheduleModal(tabindex="-1" aria-labelledby="liveStreamScheduleModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#liveStreamScheduleModalLabel.modal-title Set Live Stream Countdown
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#liveStreamScheduleForm
+        .modal-body
+          .mb-3
+            label.form-label(for="liveStreamStartsAt") Start Date & Time
+            input#liveStreamStartsAt.form-control(type="datetime-local" name="startsAt" required)
+          .mb-3
+            label.form-label(for="liveStreamNote") Short Description
+            input#liveStreamNote.form-control(type="text" name="note" maxlength="220" placeholder="e.g. Tafsir session on Surah Al-Mulk")
+            .form-text Displayed on home page along with countdown.
+          p#liveStreamScheduleModalFeedback.admin-feedback.d-none
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Countdown

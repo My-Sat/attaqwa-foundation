@@ -10,6 +10,10 @@ const Registration = require('../models/class_registration');
 const controller = require('../controllers/adminDashboard');
 const isAdmin = require('../middleware/adminSessionAuth');
 const { checkSessionSchedule } = require('../utils/sessionConflicts');
+const User = require('../models/users');
+const Message = require('../models/messages');
+const SessionReminder = require('../models/session_reminder');
+const { createSessionReminderProcessor } = require('../services/sessionStartReminder');
 
 let replicaSet;
 let server;
@@ -18,6 +22,7 @@ const adminId = new mongoose.Types.ObjectId();
 const payload = (overrides = {}) => ({
   title: 'Monday class', price: 50, accessDurationDays: 30,
   registrationAlertAdminId: String(adminId), scheduleStartDate: '2026-12-28',
+  instructorIds: [String(adminId)],
   scheduleStartTime: '09:00', durationMinutes: 60, frequency: 'weekly', weekDays: [1], ...overrides,
 });
 
@@ -28,6 +33,8 @@ before(async () => {
   await ClassSession.createCollection();
   await Registration.createCollection();
   await ScheduleGuard.createCollection();
+  await SessionReminder.createCollection();
+  await Message.createCollection();
   await Admin.collection.insertOne({ _id: adminId, username: 'test-admin' });
   const app = express();
   app.use(express.json());
@@ -47,6 +54,10 @@ before(async () => {
 beforeEach(async () => {
   await ClassSession.deleteMany({});
   await ScheduleGuard.deleteMany({});
+  await Registration.deleteMany({});
+  await SessionReminder.deleteMany({});
+  await Message.deleteMany({});
+  await User.deleteMany({});
 });
 
 after(async () => {
@@ -63,6 +74,34 @@ async function save(body = {}, id) {
   });
   return { status: response.status, body: await response.json() };
 }
+
+test('real database reminder claims deduplicate overlapping workers and preserve separate recipient channels', async () => {
+  const now = new Date(2026, 11, 28, 8);
+  const startsAt = new Date(2026, 11, 28, 9);
+  const studentId = new mongoose.Types.ObjectId();
+  await Admin.updateOne({ _id: adminId }, { $set: { phoneNumber: '+233241234567' } });
+  await User.collection.insertOne({ _id: studentId, username: 'student', phoneNumber: '+2348012345678' });
+  const classSession = await ClassSession.create({
+    title: 'Reminder test', instructorIds: [adminId],
+    schedule: { startDate: new Date(2026, 11, 28), startTime: '09:00', frequency: 'daily' },
+  });
+  const registration = {
+    userId: studentId, classSessionId: classSession._id, approved: true,
+    paymentReference: 'test-only', accessExpiresAt: new Date(2026, 11, 29),
+  };
+  await Registration.create([registration, registration]);
+  let sends = 0;
+  const processor = createSessionReminderProcessor({
+    now: () => now, siteUrl: 'https://example.test',
+    sendSMS: async () => { sends += 1; return { messageId: 'mock-provider-id' }; },
+  });
+  await Promise.all([processor(), processor(), processor()]);
+  await processor();
+  assert.equal(sends, 2);
+  assert.equal(await SessionReminder.countDocuments({ startsAt, smsStatus: 'accepted', inboxStatus: 'sent' }), 2);
+  assert.equal(await Message.countDocuments({ userId: studentId, adminId: null }), 1);
+  assert.equal(await Message.countDocuments({ adminId, userId: null }), 1);
+});
 
 test('creates a valid session and rejects another at the same time with useful choices', async () => {
   const first = await save();

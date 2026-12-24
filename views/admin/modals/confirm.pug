@@ -1,0 +1,11 @@
+.modal.fade#deleteConfirmModal(tabindex="-1" aria-labelledby="deleteConfirmModalLabel" aria-hidden="true")
+  .modal-dialog
+    .modal-content
+      .modal-header
+        h5#deleteConfirmModalLabel.modal-title Confirm Delete
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      .modal-body
+        p#deleteConfirmMessage.mb-0 Are you sure you want to delete this item?
+      .modal-footer
+        button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+        button#deleteConfirmButton.btn.btn-danger(type="button") Delete

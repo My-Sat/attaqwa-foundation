@@ -1,0 +1,21 @@
+mixin collectionControls(placeholder, statuses)
+  form#dashboardFilterForm.dashboard-filter-bar(method="get")
+    if dashboardPanel === 'categories'
+      input(type="hidden" name="tab" value="categories")
+    .dashboard-search-field
+      label.visually-hidden(for="dashboardSearch")= placeholder
+      i.bi.bi-search(aria-hidden="true")
+      input#dashboardSearch.form-control(type="search" name="q" maxlength="100" placeholder=placeholder)
+    if statuses
+      div
+        label.visually-hidden(for="dashboardStatusFilter") Filter by status
+        select#dashboardStatusFilter.form-select(name="status")
+          each option in statuses
+            option(value=option[0])= option[1]
+    if dashboardPanel === 'videos'
+      div
+        label.visually-hidden(for="videoCategoryFilter") Filter by category
+        select#videoCategoryFilter.form-select(name="category")
+          option(value="") All categories
+    button.btn.admin-btn(type="submit" data-no-loading) Apply
+    button#dashboardReset.btn.btn-outline-secondary(type="button" data-no-loading) Reset

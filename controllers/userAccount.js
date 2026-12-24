@@ -3,6 +3,7 @@ const asyncHandler = require('express-async-handler');
 const Message = require("../models/messages");
 const User = require('../models/users');
 const bcrypt = require('bcryptjs');
+const { getMessageRecipient } = require('../utils/messageRecipient');
   
 exports.getUserSignUp = (req, res) => {
   res.render('signup_user', {
@@ -96,18 +97,19 @@ exports.getUserSignUpSuccess = (req, res) => {
   
 //GET: User messages
 exports.getUserMessages = asyncHandler(async (req, res) => {
-  const userId = req.session.user?.id; // Retrieve logged-in user's ID
+  const recipient = getMessageRecipient(req.session);
 
-  if (!userId) {
+  if (!recipient) {
     return res.redirect('/signin');
   }
 
   // Mark all messages as read
-  await Message.updateMany({ userId, isRead: false }, { isRead: true });
-  const messages = await Message.find({ userId }).sort({ createdAt: -1 });
+  await Message.updateMany({ ...recipient, isRead: false }, { isRead: true });
+  const messages = await Message.find(recipient).sort({ createdAt: -1 });
 
   // Ensure the current response nav badge clears immediately.
   res.locals.unreadMessages = 0;
+  res.locals.navMessages = (res.locals.navMessages || []).map(message => ({ ...message, isRead: true }));
 
   res.render('userMessages', {
     title: 'Your Messages',
@@ -116,14 +118,14 @@ exports.getUserMessages = asyncHandler(async (req, res) => {
 });
 
 exports.openUserMessage = asyncHandler(async (req, res) => {
-  const userId = req.session.user?.id;
+  const recipient = getMessageRecipient(req.session);
   const messageId = (req.params.id || '').trim();
 
-  if (!userId || !messageId) {
+  if (!recipient || !/^[a-f\d]{24}$/i.test(messageId)) {
     return res.redirect('/user_messages');
   }
 
-  const message = await Message.findOne({ _id: messageId, userId });
+  const message = await Message.findOne({ _id: messageId, ...recipient });
   if (!message) {
     return res.redirect('/user_messages');
   }

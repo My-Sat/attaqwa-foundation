@@ -1,53 +1,79 @@
-extends layout
+extends admin_layout
 
-block content
-  section.admin-shell
-    .admin-header
-      h1.admin-title= title
-      p.admin-subtitle Review submitted payment proofs and grant access based on each session's configured duration.
+block dashboardActions
+  a.btn.btn-outline-secondary(href="/dashboard/sessions") Class Sessions
 
-    if success && success.length > 0
-      .alert.alert-success
-        each msg in success
-          p.mb-0= msg
+block dashboardContent
+  form.dashboard-filter-bar(method="get" action="/dashboard/registrations")
+    .dashboard-search-field
+      label.visually-hidden(for="registrationSearch") Search name, session or payment reference
+      i.bi.bi-search(aria-hidden="true")
+      input#registrationSearch.form-control(type="search" name="q" value=filters.q maxlength="100" placeholder="Name, session or payment reference")
+    div
+      label.visually-hidden(for="registrationStatus") Registration status
+      select#registrationStatus.form-select(name="status")
+        each option in [['pending','Pending approval'], ['active','Active access'], ['expired','Expired access'], ['all','All registrations']]
+          option(value=option[0] selected=filters.status === option[0])= option[1]
+    button.btn.admin-btn(type="submit") Apply
+    a.btn.btn-outline-secondary(href="/dashboard/registrations") Reset
+  if success && success.length > 0
+    .alert.alert-success
+      each msg in success
+        p.mb-0= msg
 
-    if error && error.length > 0
-      .alert.alert-danger
-        each msg in error
-          p.mb-0= msg
+  if error && error.length > 0
+    .alert.alert-danger
+      each msg in error
+        p.mb-0= msg
 
-    .admin-card
-      .table-responsive
-        table.table.align-middle
-          thead
-            tr
-              th Name
-              th Session
-              th Price
-              th Date & Time
-              th Payment
-              th Action
-          tbody
-            if registrations.length
-              each registration in registrations
-                tr
-                  td= registration.userId && registration.userId.username ? registration.userId.username : 'Unknown'
-                  td= registration.classSessionId && registration.classSessionId.title ? registration.classSessionId.title : 'Unknown'
-                  td GHC #{Number(typeof registration.sessionPrice === 'number' ? registration.sessionPrice : (registration.classSessionId && registration.classSessionId.price ? registration.classSessionId.price : 0)).toFixed(2)}
-                  td= registration.createdAt ? new Date(registration.createdAt).toLocaleString() : 'N/A'
-                  td
-                    div #{registration.paymentMethod || 'Other'}
-                    small.text-muted #{registration.paymentReference || 'N/A'}
-                  td
-                    if registration.approved
-                      span.badge.text-bg-success Approved
-                      if registration.accessExpiresAt
-                        small.d-block.text-muted Expires: #{new Date(registration.accessExpiresAt).toLocaleString()}
-                    else
-                      form(action='/registrations/pending' method='POST')
-                        input(type='hidden' name='registrationId' value=registration._id)
-                        button.btn.admin-btn(type='submit') Approve
-            else
+  .dashboard-registration-table
+    .table-responsive
+      table.table.align-middle
+        thead
+          tr
+            th Name
+            th Session
+            th Price
+            th Date & Time
+            th Payment
+            th Action
+        tbody
+          if registrations.length
+            each registration in registrations
               tr
-                td(colspan='6')
-                  p.text-muted.mb-0 No registrations available yet.
+                td= registration.userId && registration.userId.username ? registration.userId.username : 'Unknown'
+                td= registration.classSessionId && registration.classSessionId.title ? registration.classSessionId.title : 'Unknown'
+                td GHC #{Number(typeof registration.sessionPrice === 'number' ? registration.sessionPrice : (registration.classSessionId && registration.classSessionId.price ? registration.classSessionId.price : 0)).toFixed(2)}
+                td= registration.createdAt ? new Date(registration.createdAt).toLocaleString() : 'N/A'
+                td
+                  div #{registration.paymentMethod || 'Other'}
+                  small.text-muted #{registration.paymentReference || 'N/A'}
+                td
+                  if registration.approved
+                    if registration.accessExpiresAt && new Date(registration.accessExpiresAt) > new Date()
+                      span.badge.text-bg-success Active
+                    else
+                      span.badge.text-bg-secondary Expired
+                    if registration.accessExpiresAt
+                      small.d-block.text-muted Expires: #{new Date(registration.accessExpiresAt).toLocaleString()}
+                  else
+                    form(action='/dashboard/registrations' method='POST')
+                      input(type='hidden' name='returnTo' value=returnTo)
+                      input(type='hidden' name='registrationId' value=registration._id)
+                      button.btn.admin-btn(type='submit' data-loading-text='Approving...' disabled=(!registration.userId || !registration.classSessionId)) Approve
+          else
+            tr
+              td(colspan='6')
+                p.text-muted.mb-0 No registrations match these filters.
+
+  nav.dashboard-pagination(aria-label="Registration pages")
+    p(role="status") #{pagination.total} registration(s) / Page #{pagination.page} of #{pagination.pages}
+    .dashboard-inline-actions
+      if pagination.page > 1
+        a.btn.btn-outline-secondary(href=previousUrl) Previous
+      else
+        span.btn.btn-outline-secondary.disabled(aria-disabled="true") Previous
+      if pagination.page < pagination.pages
+        a.btn.btn-outline-secondary(href=nextUrl) Next
+      else
+        span.btn.btn-outline-secondary.disabled(aria-disabled="true") Next

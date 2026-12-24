@@ -149,7 +149,7 @@ Example:
 ```env
 MONGODB_URI=your_mongodb_connection_string
 SESSION_SECRET=your_session_secret
-SITE_URL=http://localhost:3000
+SITE_URL=http://localhost:3001
 ```
 
 Additional environment variables may be required for optional integrations.
@@ -164,11 +164,40 @@ For development:
 npm run dev
 ```
 
+`npm run devstart` and `npm run serverstart` are aliases for the same development
+server. All three commands use the project-installed Nodemon and restart the
+server when application files change.
+
 For normal execution:
 
 ```bash
 npm start
 ```
+
+### Windows PowerShell
+
+If PowerShell reports that `npm.ps1` cannot be loaded because scripts are disabled,
+use `npm.cmd` instead. There is no need to change your execution policy.
+
+```powershell
+npm.cmd run devstart
+```
+
+The default URL is `http://localhost:3001`. If another application already uses
+port 3001, leave that application running and choose an available port:
+
+```powershell
+$env:PORT = '3002'
+npm.cmd run devstart
+```
+
+Then open `http://localhost:3002`. This port override applies to the current
+terminal; it does not change the deployed application's port. For Git Bash,
+the equivalent command is `PORT=3002 npm run devstart`.
+
+Run these commands from the project folder containing the updates you want to
+test. Use a development MongoDB database: normal startup also starts configured
+reminder workers, which can send notifications to registered users.
 
 ## Architecture
 

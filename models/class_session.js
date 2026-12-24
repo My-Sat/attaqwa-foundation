@@ -24,6 +24,7 @@ const classSessionSchema = new Schema({
     ref: 'Admin',
     default: null,
   },
+  instructorIds: [{ type: Schema.Types.ObjectId, ref: 'Admin' }],
   schedule: {
     startDate: {
       type: Date,

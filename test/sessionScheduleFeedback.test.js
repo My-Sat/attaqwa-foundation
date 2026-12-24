@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const pug = require('pug');
+const { dashboardLocals } = require('../utils/dashboardSections');
 const fs = require('node:fs');
 const createFeedback = require('../public/javascripts/sessionScheduleFeedback');
 
@@ -101,6 +102,7 @@ test('late conflict responses cannot reopen choices after a form edit or modal c
 
 test('dashboard template renders both panels and loads the helper before the dashboard', () => {
   const html = pug.renderFile('views/admin_dashboard.pug', {
+      ...dashboardLocals('sessions'), dashboardPanel: 'sessions',
     title: 'Dashboard', seo: {}, siteUrl: 'https://example.test', canonicalUrl: '', currentUrl: '',
     isLoggedIn: true, admin: { username: 'Admin' }, user: null, unreadMessages: 0, navMessages: [],
   });
@@ -112,6 +114,7 @@ test('dashboard template renders both panels and loads the helper before the das
 for (const mode of ['create', 'edit']) {
   test(`complete dashboard ${mode} flow displays conflicts, resets loading and resubmits the suggested time`, async t => {
     const html = pug.renderFile('views/admin_dashboard.pug', {
+      ...dashboardLocals('sessions'), dashboardPanel: 'sessions',
       title: 'Dashboard', seo: {}, siteUrl: 'https://example.test', canonicalUrl: '', currentUrl: '',
       isLoggedIn: true, admin: { username: 'Admin' }, user: null, unreadMessages: 0, navMessages: [],
     });
@@ -138,6 +141,7 @@ for (const mode of ['create', 'edit']) {
     if (document.readyState !== 'complete') {
       await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
     }
+    window.eval(fs.readFileSync('public/javascripts/dashboardCollection.js', 'utf8'));
     window.eval(fs.readFileSync('public/javascripts/sessionScheduleFeedback.js', 'utf8'));
     window.eval(fs.readFileSync('public/javascripts/adminDashboard.js', 'utf8'));
     await new Promise(resolve => setImmediate(resolve));
@@ -146,6 +150,7 @@ for (const mode of ['create', 'edit']) {
     const fields = { Title: 'My unsaved title', Price: '50', AccessDurationDays: '30',
       AlertAdmin: adminId, StartDate: '2026-12-28', StartTime: '09:00', DurationMinutes: '60', Frequency: 'weekly' };
     for (const [suffix, value] of Object.entries(fields)) document.getElementById(prefix + suffix).value = value;
+    document.querySelector(`#${prefix}Instructors input`).checked = true;
     document.getElementById(`${prefix}WeekDay1`).checked = true;
     if (mode === 'edit') document.getElementById('classSessionEditId').value = '222222222222222222222222';
     const button = form.querySelector('button[type="submit"]');
@@ -173,6 +178,7 @@ for (const mode of ['create', 'edit']) {
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(requests.length, 2);
     assert.equal(requests[1].body.scheduleStartTime, '10:00');
+    assert.deepEqual(requests[1].body.instructorIds, [adminId]);
     assert.equal(requests[1].method, mode === 'edit' ? 'PUT' : 'POST');
     resolveRequest({ ok: true, status: mode === 'edit' ? 200 : 201, json: async () => ({}) });
     await new Promise(resolve => setImmediate(resolve));
@@ -181,3 +187,54 @@ for (const mode of ['create', 'edit']) {
     assert.match(document.getElementById('classFeedback').textContent, /successfully/);
   });
 }
+
+test('dashboard Edit restores assigned teachers separately from the approval admin and submits multiple instructors', async t => {
+  const approvalAdmin = '111111111111111111111111';
+  const teacher = '222222222222222222222222';
+  const classId = '333333333333333333333333';
+  const html = pug.renderFile('views/admin_dashboard.pug', {
+      ...dashboardLocals('sessions'), dashboardPanel: 'sessions',
+    title: 'Dashboard', isLoggedIn: true, admin: { username: 'Admin' }, unreadMessages: 0, navMessages: [],
+  });
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.test/dashboard' });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  const { document } = window;
+  let submitted;
+  window.fetch = async (url, options = {}) => {
+    if (options.method === 'PUT') submitted = JSON.parse(options.body);
+    const data = url === '/api/admin/admins'
+      ? { admins: [{ _id: approvalAdmin, username: 'Approver' }, { _id: teacher, username: 'Teacher <script>' }] }
+      : url.startsWith('/api/admin/class-sessions') ? {
+        timeZone: 'Africa/Accra',
+        classSessions: [{ _id: classId, title: 'Quran Studies', price: 50, accessDurationDays: 30,
+          registrationAlertAdmin: { _id: approvalAdmin, username: 'Approver' },
+          instructors: [{ _id: teacher, username: 'Teacher <script>' }],
+          schedule: { startDate: new Date(2026, 11, 28), startTime: '09:00', frequency: 'weekly', durationMinutes: 60, weekDays: [1] } }],
+      } : {};
+    return { ok: true, json: async () => data };
+  };
+  window.bootstrap = { Modal: { getOrCreateInstance: element => ({
+    show() { element.dispatchEvent(new window.Event('show.bs.modal')); },
+    hide() { element.dispatchEvent(new window.Event('hidden.bs.modal')); },
+  }) } };
+  if (document.readyState !== 'complete') await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  window.eval(fs.readFileSync('public/javascripts/dashboardCollection.js', 'utf8'));
+    window.eval(fs.readFileSync('public/javascripts/sessionScheduleFeedback.js', 'utf8'));
+  window.eval(fs.readFileSync('public/javascripts/adminDashboard.js', 'utf8'));
+  await new Promise(resolve => setImmediate(resolve));
+  document.querySelector('[data-action="edit-class-session"]').click();
+  const container = document.getElementById('classSessionEditInstructors');
+  assert.equal(container.querySelector(`input[value="${teacher}"]`).checked, true);
+  assert.equal(container.querySelector(`input[value="${approvalAdmin}"]`).checked, false);
+  assert.equal(container.querySelectorAll('script').length, 0);
+  assert.equal(container.parentElement.querySelector('summary').textContent, '1 instructor selected');
+  assert.equal(document.getElementById('classSessionEditAlertAdmin').value, approvalAdmin);
+  assert.match(document.querySelector('[data-session-timezone]').textContent, /Africa\/Accra/);
+  container.querySelector(`input[value="${approvalAdmin}"]`).click();
+  assert.equal(container.parentElement.querySelector('summary').textContent, '2 instructors selected');
+  document.getElementById('classSessionEditForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(submitted.instructorIds, [approvalAdmin, teacher]);
+  assert.equal(submitted.registrationAlertAdminId, approvalAdmin);
+});

@@ -83,14 +83,6 @@ exports.getAdminSignUpSuccess = (req, res) => {
 };
 
 
-//GET: Admin Dashs Board
-exports.getAdminDashboard = (req, res) => {
-    // Check if admin is logged in
-    if (!req.session.admin) {
-        return res.redirect('/signin');
-    }
-    res.render('admin_dashboard', { title: 'Admin Dashboard' });
-};
     //GET: Delete admin page
 exports.getDeleteAdminPage = asyncHandler(async (req, res) => {
   const success = req.flash('success'); // Get success messages

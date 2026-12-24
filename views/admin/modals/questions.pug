@@ -1,0 +1,23 @@
+.modal.fade#questionAnswerModal(tabindex="-1" aria-labelledby="questionAnswerModalLabel" aria-hidden="true")
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5#questionAnswerModalLabel.modal-title Edit Answer
+        button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Close")
+      form#questionAnswerForm
+        input#questionAnswerId(type="hidden" name="questionId")
+        .modal-body
+          .mb-3
+            label.form-label(for="questionAnswerSelect") Pending Questions
+            select#questionAnswerSelect.form-select
+            small#questionAnswerSelectHint.text-muted
+          .mb-3
+            label.form-label(for="questionAnswerText") Question
+            textarea#questionAnswerText.form-control(rows="3" readonly)
+          .mb-3
+            label.form-label(for="questionAnswerInput") Answer
+            textarea#questionAnswerInput.form-control(name="answer" rows="8" required)
+          p#questionAnswerModalFeedback.admin-feedback.d-none
+        .modal-footer
+          button.btn.btn-outline-secondary(type="button" data-bs-dismiss="modal") Cancel
+          button.btn.admin-btn(type="submit") Save Answer
