@@ -7,6 +7,7 @@ const { getNextSessionStart, getScheduleSummary, getNormalizedSchedule } = requi
 const { sendHubtelSMS } = require('../utils/hubtelSms');
 const { dashboardLocals } = require('../utils/dashboardSections');
 const { listOptions, readPage } = require('../utils/adminPagination');
+const donationDetails = require('../utils/donationDetails');
 
 // GET: Display registration form
 exports.getClassSessionRegistration = asyncHandler(async (req, res) => {
@@ -27,6 +28,7 @@ exports.getClassSessionRegistration = asyncHandler(async (req, res) => {
 
   res.render('session_registration', {
     title: 'Register for Class Session',
+    donationDetails,
     classSessions: sessionOptions,
     success,
     error,

@@ -1,5 +1,17 @@
 extends layout
 
+mixin donationTickerCopy(isDuplicate)
+  p.donation-ticker-copy(aria-hidden=isDuplicate ? 'true' : undefined)
+    span.donation-ticker-item
+      strong Support our cause.
+      |  #{donationDetails.appeal}
+    span.donation-ticker-item
+      strong Mobile Money:
+      |  #{donationDetails.mobileMoney.number} (#{donationDetails.mobileMoney.name})
+    span.donation-ticker-item
+      strong Bank transfer:
+      |  #{donationDetails.bank.name}, #{donationDetails.bank.branch} | Account #{donationDetails.bank.accountNumber} (#{donationDetails.bank.accountName})
+
 mixin commentItem(comment, postId)
   li.community-comment-item.mb-2(data-comment-id=comment.id)
     div
@@ -40,6 +52,13 @@ block content
       p.hero-subtitle The gateway to taqwa through live teaching, practical resources, and trusted answers.
       .hero-actions
         a.btn.btn-donate(href="/donate") Donate Now
+
+  section.donation-ticker#donationTicker(role="region" aria-label="Donation information. Focus or tap to stop scrolling." tabindex="0" title="Click or tap to stop scrolling")
+    span.donation-ticker-label Support our work
+    .donation-ticker-viewport
+      .donation-ticker-track
+        +donationTickerCopy(false)
+        +donationTickerCopy(true)
 
   section.home-grid
     .row.g-4
@@ -213,6 +232,7 @@ block content
             button.btn.admin-btn(type="button" data-bs-dismiss="modal") Okay
 
 block scripts
+  script(src="/javascripts/homeDonationTicker.js")
   script(src="/javascripts/homeLazyLists.js")
   script(src="/javascripts/homeCountdown.js")
   script(src="/javascripts/homePosts.js")

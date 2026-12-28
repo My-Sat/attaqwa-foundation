@@ -6,6 +6,7 @@ const LiveStreamSchedule = require('../models/live_stream_schedule');
 const postController = require('./post');
 const axios = require('axios');
 const asyncHandler = require('express-async-handler');
+const donationDetails = require('../utils/donationDetails');
 
 // YouTube API Credentials
 const YOUTUBE_API_KEY = 'AIzaSyCZV3KPk9vQK3Rrkwz4alWgslhHmoVSf14'; // Replace with your API Key
@@ -112,6 +113,7 @@ exports.index = asyncHandler(async (req, res) => {
   // Render the updated view
   const siteUrl = getSiteUrl(req);
   res.render('index', {
+    donationDetails,
     liveVideoUrl, 
     videoCategories, 
     questions, 

@@ -1,4 +1,6 @@
 // Controller to render the Donate page
+const donationDetails = require('../utils/donationDetails');
+
 exports.getDonatePage = (req, res) => {
   const configured = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
   const forwardedProto = (req.headers['x-forwarded-proto'] || '').toString().split(',')[0].trim();
@@ -8,6 +10,7 @@ exports.getDonatePage = (req, res) => {
 
   res.render('donatePage', {
     title: 'Donate',
+    donationDetails,
     seo: {
       title: 'Donate | At-Taqwa Foundation',
       description: 'Support At-Taqwa Foundation programs through Mobile Money or bank transfer donations.',

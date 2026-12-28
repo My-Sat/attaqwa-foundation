@@ -93,24 +93,24 @@ block content
               h6 Mobile Money
               p.payment-line
                 | Number:
-                strong  +233591459200
+                strong  #{donationDetails.mobileMoney.number}
               p.payment-line
                 | Name:
-                strong  At-taqwafoundation and Humanitarian Service
+                strong  #{donationDetails.mobileMoney.name}
             .payment-block
               h6 Bank Transfer
               p.payment-line
                 | Bank:
-                strong  Absa
+                strong  #{donationDetails.bank.name}
               p.payment-line
                 | Branch:
-                strong  Tamale
+                strong  #{donationDetails.bank.branch}
               p.payment-line
                 | Acc Name:
-                strong  At-Taqwa foundation and Humanitrian
+                strong  #{donationDetails.bank.accountName}
               p.payment-line
                 | Acc Number:
-                strong  033-1809918
+                strong  #{donationDetails.bank.accountNumber}
         .mb-3
           label.form-label(for='paymentMethod') Payment Method
           select#paymentMethod.form-select(name='paymentMethod' required)

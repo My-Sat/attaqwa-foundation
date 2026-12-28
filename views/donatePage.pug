@@ -65,38 +65,35 @@ block content
   .donate-page
     .donate-hero.text-center
       h1.donate-title.mb-3 Donate to Support Our Cause
-      p.text-muted.mb-0 Your support helps us sustain and expand beneficial programs.
+      p.text-muted.mb-0= donationDetails.appeal
 
     .verse-card.mt-4.p-4.p-md-5.text-center
-      p.verse-arabic
-        | إِنَّ ٱلْمُصَّدِّقِينَ وَٱلْمُصَّدِّقَٰتِ وَأَقْرَضُوا۟ ٱللَّهَ قَرْضًا حَسَنًا يُضَٰعَفُ لَهُمْ وَلَهُمْ أَجْرٌ كَرِيمٌ
-      p.verse-english
-        | "Indeed, the men who practice charity and the women who do so and [they who] have loaned Allah a goodly loan - it will be multiplied for them, and they will have a noble reward." (Qur'an 57:18)
+      include partials/donationVerse.pug
 
     .details-card.mt-4.p-4.p-md-5.text-center
       h2.details-title Donation Details
       .donate-item
         i.fas.fa-mobile-alt(aria-hidden="true")
         span Mobile Money Number:
-        span.donate-value +233591459200
+        span.donate-value= donationDetails.mobileMoney.number
       .donate-item
         i.fas.fa-user-check(aria-hidden="true")
         span Name on Mobile Money:
-        span.donate-value At-taqwafoundation and Humanitarian Service
+        span.donate-value= donationDetails.mobileMoney.name
       hr.my-4
       .donate-item
         i.fas.fa-university(aria-hidden="true")
         span Bank Name:
-        span.donate-value Absa
+        span.donate-value= donationDetails.bank.name
       .donate-item
         i.fas.fa-map-marker-alt(aria-hidden="true")
         span Branch:
-        span.donate-value Tamale
+        span.donate-value= donationDetails.bank.branch
       .donate-item
         i.fas.fa-id-card(aria-hidden="true")
         span Acc Name:
-        span.donate-value At-Taqwa foundation and Humanitrian
+        span.donate-value= donationDetails.bank.accountName
       .donate-item
         i.fas.fa-hashtag(aria-hidden="true")
         span Acc Number:
-        span.donate-value 033-1809918
+        span.donate-value= donationDetails.bank.accountNumber
