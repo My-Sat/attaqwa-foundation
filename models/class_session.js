@@ -57,6 +57,10 @@ const classSessionSchema = new Schema({
         message: 'Weekdays must be between 0 and 6.',
       },
     },
+    dayTimes: [{
+      day: { type: Number, required: true, min: 0, max: 6 },
+      time: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    }],
   },
 }, {
   toJSON: { virtuals: true },

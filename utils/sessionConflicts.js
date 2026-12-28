@@ -20,25 +20,31 @@ function formatTime(minutes) {
 }
 
 function describeSchedule(schedule) {
-  const start = timeToMinutes(schedule.startTime);
-  const end = start + schedule.durationMinutes;
-  const days = schedule.frequency === 'daily'
-    ? 'Every day'
-    : schedule.weekDays.map(day => DAY_NAMES[day]).join(', ');
-  return `${days}, ${formatTime(start)} - ${formatTime(end)}${end >= DAY_MINUTES ? ' (next day)' : ''}`;
+  const normalized = getNormalizedSchedule({ schedule });
+  const range = (day, time) => {
+    const start = timeToMinutes(time);
+    const end = start + normalized.durationMinutes;
+    return `${day}, ${formatTime(start)} - ${formatTime(end)}${end >= DAY_MINUTES ? ' (next day)' : ''}`;
+  };
+  return normalized.frequency === 'daily'
+    ? range('Every day', normalized.startTime)
+    : normalized.dayTimes.map(({ day, time }) => range(DAY_NAMES[day], time)).join('; ');
+}
+
+function dayIntervals(day, time, durationMinutes) {
+  const start = day * DAY_MINUTES + timeToMinutes(time);
+  const end = start + durationMinutes;
+  // Split Saturday overnight sessions across the week boundary.
+  return end > WEEK_MINUTES
+    ? [[start, WEEK_MINUTES], [0, end - WEEK_MINUTES]]
+    : [[start, end]];
 }
 
 function weeklyIntervals(schedule) {
-  const days = schedule.frequency === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : schedule.weekDays;
-  const startTime = timeToMinutes(schedule.startTime);
-  return days.flatMap(day => {
-    const start = day * DAY_MINUTES + startTime;
-    const end = start + schedule.durationMinutes;
-    // Split Saturday overnight sessions across the week boundary.
-    return end > WEEK_MINUTES
-      ? [[start, WEEK_MINUTES], [0, end - WEEK_MINUTES]]
-      : [[start, end]];
-  });
+  const times = schedule.frequency === 'daily'
+    ? [0, 1, 2, 3, 4, 5, 6].map(day => ({ day, time: schedule.startTime }))
+    : schedule.dayTimes;
+  return times.flatMap(({ day, time }) => dayIntervals(day, time, schedule.durationMinutes));
 }
 
 function intervalsOverlap(first, second) {
@@ -65,16 +71,52 @@ function checkSessionSchedule(schedule, sessions, excludeId) {
       schedule: otherSchedule,
       scheduleLabel: describeSchedule(otherSchedule),
     }));
+  if (normalized.frequency === 'weekly' && normalized.dayTimes.some((item, index) =>
+    normalized.dayTimes.slice(index + 1).some(other => intervalsOverlap(
+      dayIntervals(item.day, item.time, normalized.durationMinutes),
+      dayIntervals(other.day, other.time, normalized.durationMinutes))))) {
+    conflicts.push({ _id: 'self', title: 'Selected days within this session', schedule: normalized,
+      scheduleLabel: describeSchedule(normalized) });
+  }
 
   const suggestions = [];
   if (conflicts.length) {
     const occupied = entries.flatMap(entry => entry.intervals);
+    if (normalized.frequency === 'weekly' && Array.isArray(schedule.dayTimes) && schedule.dayTimes.length) {
+      for (const seed of [1, 16, 31]) {
+        const selected = [];
+        const dayTimes = [];
+        for (const item of normalized.dayTimes) {
+          let time = item.time;
+          if (intervalsOverlap(dayIntervals(item.day, time, normalized.durationMinutes), [...occupied, ...selected])) {
+            time = null;
+            for (let offset = seed; offset < DAY_MINUTES; offset += 1) {
+              const option = minutesToTime(timeToMinutes(item.time) + offset);
+              const intervals = dayIntervals(item.day, option, normalized.durationMinutes);
+              if (!intervalsOverlap(intervals, [...occupied, ...selected])) { time = option; break; }
+            }
+          }
+          if (!time) break;
+          dayTimes.push({ day: item.day, time });
+          selected.push(...dayIntervals(item.day, time, normalized.durationMinutes));
+        }
+        if (dayTimes.length !== normalized.dayTimes.length) continue;
+        const changed = dayTimes.filter((item, index) => item.time !== normalized.dayTimes[index].time);
+        const alternative = { ...normalized, dayTimes };
+        if (changed.length && !intervalsOverlap(weeklyIntervals(alternative), occupied)
+          && !suggestions.some(item => JSON.stringify(item.dayTimes) === JSON.stringify(dayTimes))) {
+          suggestions.push({ dayTimes, label: describeSchedule(alternative) });
+        }
+      }
+      return { conflicts, suggestions };
+    }
     const originalStart = timeToMinutes(normalized.startTime);
     // Search the whole day, including minute-specific gaps. Space suggestions
     // apart so the UI offers useful alternatives rather than adjacent minutes.
     for (let offset = 1; offset < DAY_MINUTES && suggestions.length < 3; offset += 1) {
       const startTime = minutesToTime(originalStart + offset);
-      const alternative = { ...normalized, startTime };
+      const alternative = { ...normalized, startTime,
+        dayTimes: normalized.dayTimes.map(item => ({ day: item.day, time: startTime })) };
       if (!intervalsOverlap(weeklyIntervals(alternative), occupied)) {
         suggestions.push({ startTime, label: describeSchedule(alternative) });
         offset += 14;

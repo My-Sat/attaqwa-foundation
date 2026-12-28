@@ -40,7 +40,7 @@ block dashboardContent
           button#endLiveClassBtn.btn.btn-outline-danger(type="button" data-no-loading disabled) End Live Class
           button#joinLiveClassBtn.btn.admin-btn(type="button" data-no-loading disabled) Enter Live Class
       +collectionControls('Search sessions', [['', 'Active sessions'], ['archived', 'Archived sessions']])
-      p#classFeedback.admin-feedback.d-none(role="status")
+      p#classFeedback.admin-feedback.dashboard-floating-feedback.d-none(role="status" aria-live="polite")
       ul#classList.admin-item-list.dashboard-records(aria-label="Class sessions")
         li.text-muted Loading class sessions...
     when 'live-video'
@@ -50,7 +50,7 @@ block dashboardContent
         p This countdown announces the next public video. It is separate from subscriber live classes.
         p#liveStreamScheduleStatus.admin-card-note(role="status") Loading countdown...
         button#clearLiveStreamScheduleBtn.btn.btn-outline-secondary(type="button" data-no-loading) Clear Countdown
-        p#classFeedback.admin-feedback.d-none(role="status")
+        p#classFeedback.admin-feedback.dashboard-floating-feedback.d-none(role="status" aria-live="polite")
     when 'questions'
       +collectionControls('Search questions', [['', 'All questions'], ['unanswered', 'Unanswered'], ['answered', 'Answered']])
       p#questionFeedback.admin-feedback.d-none(role="status")

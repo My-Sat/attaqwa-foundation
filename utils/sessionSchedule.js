@@ -58,15 +58,19 @@ function getNormalizedSchedule(session) {
   const rawSchedule = session && session.schedule ? session.schedule : {};
   const frequency = normalizeFrequency(rawSchedule.frequency);
   const normalizedWeekDays = normalizeWeekDays(rawSchedule.weekDays);
+  const startTime = normalizeStartTime(rawSchedule.startTime);
+  const times = new Map((Array.isArray(rawSchedule.dayTimes) ? rawSchedule.dayTimes : [])
+    .filter(item => item && Number.isInteger(Number(item.day)) && Number(item.day) >= 0 && Number(item.day) <= 6)
+    .map(item => [Number(item.day), normalizeStartTime(item.time)]));
+  const weekDays = frequency === 'daily' ? [] : (normalizedWeekDays.length ? normalizedWeekDays : [1]);
 
   return {
     startDate: normalizeStartDate(rawSchedule.startDate),
-    startTime: normalizeStartTime(rawSchedule.startTime),
+    startTime,
     durationMinutes: normalizeDurationMinutes(rawSchedule.durationMinutes),
     frequency,
-    weekDays: frequency === 'daily'
-      ? []
-      : (normalizedWeekDays.length ? normalizedWeekDays : [1]),
+    weekDays,
+    dayTimes: frequency === 'daily' ? [] : weekDays.map(day => ({ day, time: times.get(day) || startTime })),
   };
 }
 
@@ -93,10 +97,10 @@ function getNextSessionStart(session, fromDateInput) {
 
   const schedule = getNormalizedSchedule(session);
   const anchorDate = schedule.startDate || new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
-  const anchorDateTime = buildDateWithTime(anchorDate, schedule.startTime);
   const frequency = schedule.frequency;
 
   if (frequency === 'daily') {
+    const anchorDateTime = buildDateWithTime(anchorDate, schedule.startTime);
     let candidate = buildDateWithTime(new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate()), schedule.startTime);
     if (candidate < anchorDateTime) {
       candidate = new Date(anchorDateTime.getTime());
@@ -108,7 +112,8 @@ function getNextSessionStart(session, fromDateInput) {
   }
 
   const selectedWeekDays = schedule.weekDays.length ? schedule.weekDays : [anchorDate.getDay()];
-  const searchFrom = anchorDateTime > fromDate ? anchorDate : fromDate;
+  const searchFrom = anchorDate > fromDate ? anchorDate : fromDate;
+  const timeByDay = new Map(schedule.dayTimes.map(item => [item.day, item.time]));
   for (let dayOffset = 0; dayOffset <= 7; dayOffset += 1) {
     const dayCandidate = new Date(searchFrom.getFullYear(), searchFrom.getMonth(), searchFrom.getDate() + dayOffset);
     const dayOfWeek = dayCandidate.getDay();
@@ -116,8 +121,8 @@ function getNextSessionStart(session, fromDateInput) {
       continue;
     }
 
-    const candidate = buildDateWithTime(dayCandidate, schedule.startTime);
-    if (candidate < anchorDateTime) {
+    const candidate = buildDateWithTime(dayCandidate, timeByDay.get(dayOfWeek) || schedule.startTime);
+    if (dayCandidate < anchorDate) {
       continue;
     }
     if (candidate <= fromDate) {
@@ -135,11 +140,9 @@ function getWeekDayLabel(day) {
 
 function getScheduleSummary(session) {
   const schedule = getNormalizedSchedule(session);
-  const dailyOrWeekly = schedule.frequency === 'daily'
-    ? 'Every day'
-    : `Weekly: ${schedule.weekDays.map((day) => getWeekDayLabel(day)).join(', ')}`;
   const startDateText = schedule.startDate ? ` from ${schedule.startDate.toLocaleDateString()}` : '';
-  return `${dailyOrWeekly} at ${schedule.startTime}${startDateText}`;
+  if (schedule.frequency === 'daily') return `Every day at ${schedule.startTime}${startDateText}`;
+  return `Weekly: ${schedule.dayTimes.map(({ day, time }) => `${getWeekDayLabel(day)} ${time}`).join(', ')}${startDateText}`;
 }
 
 module.exports = {

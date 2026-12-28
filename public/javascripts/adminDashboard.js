@@ -34,10 +34,13 @@
     const classSessionStartTime = document.getElementById('classSessionStartTime');
     const classSessionDurationMinutes = document.getElementById('classSessionDurationMinutes');
     const classSessionFrequency = document.getElementById('classSessionFrequency');
+    const classSessionDailyTimeGroup = document.getElementById('classSessionDailyTimeGroup');
     const classSessionWeekDaysGroup = document.getElementById('classSessionWeekDaysGroup');
     const classSessionWeekDayInputs = classSessionWeekDaysGroup
       ? Array.from(classSessionWeekDaysGroup.querySelectorAll('input[name="weekDays"]'))
       : [];
+    const classSessionDayTimeInputs = classSessionWeekDaysGroup
+      ? Array.from(classSessionWeekDaysGroup.querySelectorAll('[data-day-time]')) : [];
     const classSessionEditForm = document.getElementById('classSessionEditForm');
     const classSessionEditId = document.getElementById('classSessionEditId');
     const classSessionEditTitle = document.getElementById('classSessionEditTitle');
@@ -49,10 +52,13 @@
     const classSessionEditStartTime = document.getElementById('classSessionEditStartTime');
     const classSessionEditDurationMinutes = document.getElementById('classSessionEditDurationMinutes');
     const classSessionEditFrequency = document.getElementById('classSessionEditFrequency');
+    const classSessionEditDailyTimeGroup = document.getElementById('classSessionEditDailyTimeGroup');
     const classSessionEditWeekDaysGroup = document.getElementById('classSessionEditWeekDaysGroup');
     const classSessionEditWeekDayInputs = classSessionEditWeekDaysGroup
       ? Array.from(classSessionEditWeekDaysGroup.querySelectorAll('input[name="weekDays"]'))
       : [];
+    const classSessionEditDayTimeInputs = classSessionEditWeekDaysGroup
+      ? Array.from(classSessionEditWeekDaysGroup.querySelectorAll('[data-day-time]')) : [];
     const liveStreamScheduleForm = document.getElementById('liveStreamScheduleForm');
     const liveStreamStartsAt = document.getElementById('liveStreamStartsAt');
     const liveStreamNote = document.getElementById('liveStreamNote');
@@ -102,6 +108,7 @@
       timeInput: classSessionStartTime,
       frequencyInput: classSessionFrequency,
       weekDayInputs: classSessionWeekDayInputs,
+      dayTimeInputs: classSessionDayTimeInputs,
       modal: classSessionModalElement,
     });
     const sessionEditFeedback = window.createSessionScheduleFeedback({
@@ -111,6 +118,7 @@
       timeInput: classSessionEditStartTime,
       frequencyInput: classSessionEditFrequency,
       weekDayInputs: classSessionEditWeekDayInputs,
+      dayTimeInputs: classSessionEditDayTimeInputs,
       modal: classSessionEditModalElement,
     });
 
@@ -213,6 +221,16 @@
       target.classList.remove('d-none', 'text-success', 'text-danger');
       target.classList.add(type === 'error' ? 'text-danger' : 'text-success');
       target.textContent = message;
+      if (target.classList.contains('dashboard-floating-feedback')) {
+        target.dataset.feedbackType = type;
+        target.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'btn-close';
+        dismiss.setAttribute('aria-label', 'Dismiss message');
+        dismiss.addEventListener('click', () => clearFeedback(target));
+        target.append(dismiss);
+      }
     }
 
     function formatMoney(value) {
@@ -266,6 +284,25 @@
       }
     }
 
+    function syncScheduleInputs(mode) {
+      const edit = mode === 'edit';
+      const frequency = edit ? classSessionEditFrequency : classSessionFrequency;
+      const dailyGroup = edit ? classSessionEditDailyTimeGroup : classSessionDailyTimeGroup;
+      const dailyTime = edit ? classSessionEditStartTime : classSessionStartTime;
+      const weekGroup = edit ? classSessionEditWeekDaysGroup : classSessionWeekDaysGroup;
+      const dayInputs = edit ? classSessionEditDayTimeInputs : classSessionDayTimeInputs;
+      const days = edit ? classSessionEditWeekDayInputs : classSessionWeekDayInputs;
+      const weekly = frequency && frequency.value !== 'daily';
+      toggleWeekDaysGroup(weekGroup, frequency?.value);
+      if (dailyGroup) dailyGroup.hidden = weekly;
+      if (dailyTime) { dailyTime.disabled = weekly; dailyTime.required = !weekly; }
+      dayInputs.forEach(input => {
+        const checked = days.find(day => day.value === input.dataset.dayTime)?.checked;
+        input.disabled = !weekly || !checked;
+        input.required = Boolean(weekly && checked);
+      });
+    }
+
     function getSelectedWeekDays(inputs) {
       return inputs
         .filter((input) => input.checked)
@@ -279,6 +316,10 @@
 
       target.classList.add('d-none');
       target.textContent = '';
+      if (target.classList.contains('dashboard-floating-feedback')) {
+        delete target.dataset.feedbackType;
+        target.setAttribute('role', 'status');
+      }
     }
 
     function setButtonLoadingState(button, loadingText) {
@@ -1104,6 +1145,7 @@
       const frequencyInput = mode === 'edit' ? classSessionEditFrequency : classSessionFrequency;
       const alertAdminInput = mode === 'edit' ? classSessionEditAlertAdmin : classSessionAlertAdmin;
       const weekDayInputs = mode === 'edit' ? classSessionEditWeekDayInputs : classSessionWeekDayInputs;
+      const dayTimeInputs = mode === 'edit' ? classSessionEditDayTimeInputs : classSessionDayTimeInputs;
 
       const title = (titleInput && titleInput.value ? titleInput.value : '').trim();
       const price = priceInput && priceInput.value ? Number(priceInput.value) : NaN;
@@ -1117,6 +1159,9 @@
         ? 'daily'
         : 'weekly';
       const weekDays = normalizeWeekDays(getSelectedWeekDays(weekDayInputs));
+      const dayTimes = frequency === 'weekly' ? weekDays.map(day => ({ day,
+        time: (dayTimeInputs.find(input => Number(input.dataset.dayTime) === day)?.value || '').trim(),
+      })) : [];
 
       if (!title) {
         return { error: 'Session title is required.' };
@@ -1136,7 +1181,7 @@
       if (!scheduleStartDate) {
         return { error: 'Session start date is required.' };
       }
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleStartTime)) {
+      if (frequency === 'daily' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleStartTime)) {
         return { error: 'Enter a valid session start time (00:00 to 23:59).' };
       }
       if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 720) {
@@ -1144,6 +1189,9 @@
       }
       if (frequency === 'weekly' && !weekDays.length) {
         return { error: 'Select at least one weekday for weekly sessions.' };
+      }
+      if (frequency === 'weekly' && dayTimes.some(item => !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time))) {
+        return { error: 'Set a valid time for every selected weekday.' };
       }
 
       return {
@@ -1154,26 +1202,25 @@
           registrationAlertAdminId,
           instructorIds,
           scheduleStartDate,
-          scheduleStartTime,
+          scheduleStartTime: frequency === 'daily' ? scheduleStartTime : dayTimes[0].time,
           durationMinutes: Math.round(durationMinutes),
           frequency,
           weekDays,
+          dayTimes,
         },
       };
     }
 
     if (classSessionFrequency) {
-      classSessionFrequency.addEventListener('change', () => {
-        toggleWeekDaysGroup(classSessionWeekDaysGroup, classSessionFrequency.value);
-      });
-      toggleWeekDaysGroup(classSessionWeekDaysGroup, classSessionFrequency.value);
+      classSessionFrequency.addEventListener('change', () => syncScheduleInputs('create'));
+      classSessionWeekDayInputs.forEach(input => input.addEventListener('change', () => syncScheduleInputs('create')));
+      syncScheduleInputs('create');
     }
 
     if (classSessionEditFrequency) {
-      classSessionEditFrequency.addEventListener('change', () => {
-        toggleWeekDaysGroup(classSessionEditWeekDaysGroup, classSessionEditFrequency.value);
-      });
-      toggleWeekDaysGroup(classSessionEditWeekDaysGroup, classSessionEditFrequency.value);
+      classSessionEditFrequency.addEventListener('change', () => syncScheduleInputs('edit'));
+      classSessionEditWeekDayInputs.forEach(input => input.addEventListener('change', () => syncScheduleInputs('edit')));
+      syncScheduleInputs('edit');
     }
 
     if (classSessionStartDate && !classSessionStartDate.value) {
@@ -1219,9 +1266,10 @@
           updateInstructorSummary(classSessionInstructors);
           if (classSessionFrequency) {
             classSessionFrequency.value = 'weekly';
-            toggleWeekDaysGroup(classSessionWeekDaysGroup, classSessionFrequency.value);
+            syncScheduleInputs('create');
           }
           setWeekDayInputs(classSessionWeekDayInputs, [1]);
+          syncScheduleInputs('create');
           if (classSessionStartDate) {
             classSessionStartDate.value = toDateInputValue(new Date());
           }
@@ -1584,12 +1632,17 @@
           classSessionEditFrequency.value = session.schedule && session.schedule.frequency === 'daily'
             ? 'daily'
             : 'weekly';
-          toggleWeekDaysGroup(classSessionEditWeekDaysGroup, classSessionEditFrequency.value);
+          syncScheduleInputs('edit');
         }
         setWeekDayInputs(
           classSessionEditWeekDayInputs,
           session.schedule && Array.isArray(session.schedule.weekDays) ? session.schedule.weekDays : []
         );
+        const editTimes = new Map((session.schedule?.dayTimes || []).map(item => [Number(item.day), item.time]));
+        classSessionEditDayTimeInputs.forEach(input => {
+          input.value = editTimes.get(Number(input.dataset.dayTime)) || session.schedule?.startTime || '18:00';
+        });
+        syncScheduleInputs('edit');
         showModal(classSessionEditModal, classSessionEditModalElement);
         return;
       }

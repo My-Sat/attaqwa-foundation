@@ -637,6 +637,24 @@ test('instructor sees archive history and correction controls, while students se
   assert.match(student, /correcting a previously released lesson/);
 });
 
+test('offline lesson errors use a dismissible viewport notice rather than an offscreen message', () => {
+  const startsAt = new Date(Date.now() - 30 * 60000);
+  const html = instructorHtml([{ _id: lessonId, startsAt, startsAtLabel: 'Ongoing class',
+    availabilityLabel: 'Draft', status: 'draft', materials: [{ _id: materialId, title: 'Recording', kind: 'video', status: 'ready' }] }]);
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.test/dashboard/sessions' });
+  try {
+    dom.window.eval(fs.readFileSync('public/javascripts/adminOfflineLessons.js', 'utf8'));
+    dom.window.document.querySelector('[data-publish-lesson]').click();
+    const feedback = dom.window.document.getElementById('offlineFeedback');
+    assert.equal(feedback.classList.contains('dashboard-floating-feedback'), true);
+    assert.equal(feedback.dataset.feedbackType, 'error');
+    assert.equal(feedback.getAttribute('role'), 'alert');
+    assert.match(feedback.textContent, /still in progress/);
+    feedback.querySelector('[aria-label="Dismiss message"]').click();
+    assert.equal(feedback.classList.contains('d-none'), true);
+  } finally { dom.window.close(); }
+});
+
 test('archived session instructor page keeps lesson history but removes editing controls', () => {
   const html = pug.renderFile('views/admin_offline_lessons.pug', {
     dashboardSections: [], dashboardSection: 'sessions', dashboardCurrent: { label: 'Sessions', description: '' },
@@ -649,6 +667,17 @@ test('archived session instructor page keeps lesson history but removes editing 
   assert.match(html, /Retired class/);
   assert.match(html, /Lesson PDF/);
   assert.doesNotMatch(html, /Create offline lesson|Archive and replace|data-publish-lesson|data-remove-material/);
+});
+
+test('offline lesson occurrence choices use the time configured for each weekday', () => {
+  const monday = new Date(2026, 11, 28, 9);
+  const wednesday = new Date(2026, 11, 30, 14, 30);
+  const classSession = { schedule: { startDate: new Date(2026, 11, 28), startTime: '09:00',
+    durationMinutes: 60, frequency: 'weekly', weekDays: [1, 3],
+    dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }] } };
+  const choices = getOccurrenceChoices(classSession, new Date(2026, 11, 28, 8));
+  assert.equal(choices.upcoming[0].getTime(), monday.getTime());
+  assert.equal(choices.upcoming[1].getTime(), wednesday.getTime());
 });
 
 test('publishing a correction asks for correction confirmation, not missed-class confirmation', () => {

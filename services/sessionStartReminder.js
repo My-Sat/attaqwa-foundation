@@ -20,8 +20,10 @@ function reminderKey(sessionId, startsAt, role, recipientId) {
 
 function isDue(session, now) {
   const schedule = session && session.schedule;
-  if (!schedule || !/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.startTime)
-    || !['daily', 'weekly'].includes(schedule.frequency)) return null;
+  if (!schedule || !['daily', 'weekly'].includes(schedule.frequency)) return null;
+  const normalized = getNormalizedSchedule(session);
+  if (schedule.frequency === 'daily' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.startTime)) return null;
+  if (schedule.frequency === 'weekly' && !normalized.dayTimes.length) return null;
   const next = getNextSessionStart(session, now);
   return next && next > now && next.getTime() <= now.getTime() + HOUR ? next : null;
 }

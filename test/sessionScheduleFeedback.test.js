@@ -11,7 +11,10 @@ function fixture(t) {
     <input name="title" value="Unsaved title"><input name="price" value="50">
     <input id="time" type="time" value="09:00">
     <select id="frequency"><option value="weekly">Weekly</option><option value="daily">Daily</option></select>
-    <input id="day" type="checkbox" checked>
+    <input id="day" type="checkbox" value="1" checked>
+    <input id="day3" type="checkbox" value="3">
+    <input id="time1" type="time" data-day-time="1" value="09:00">
+    <input id="time3" type="time" data-day-time="3" value="14:00">
     <p id="feedback" class="d-none"></p>
     <div id="panel" class="d-none" role="alert" tabindex="-1"></div>
     <button type="submit">Save Session</button>
@@ -24,7 +27,9 @@ function fixture(t) {
   const modal = document.getElementById('modal');
   const feedback = document.getElementById('feedback');
   const api = createFeedback({ form, panel, timeInput, modal, feedback,
-    frequencyInput: document.getElementById('frequency'), weekDayInputs: [document.getElementById('day')] });
+    frequencyInput: document.getElementById('frequency'),
+    weekDayInputs: [document.getElementById('day'), document.getElementById('day3')],
+    dayTimeInputs: [document.getElementById('time1'), document.getElementById('time3')] });
   const error = { payload: {
     code: 'SESSION_SCHEDULE_CONFLICT',
     conflicts: [{ title: '<img src=x onerror=alert(1)>', scheduleLabel: 'Mon, 9:00 AM - 10:00 AM' }],
@@ -57,6 +62,18 @@ test('choosing a suggestion changes only time and never auto-submits', t => {
   assert.equal(submissions, 0);
   assert.equal(panel.classList.contains('d-none'), true);
   assert.match(feedback.textContent, /availability will be rechecked/);
+});
+
+test('a per-day suggestion changes the conflicting weekday without changing the other time', t => {
+  const { api, error, panel, document } = fixture(t);
+  document.getElementById('day3').checked = true;
+  error.payload.suggestions = [{ dayTimes: [{ day: 1, time: '10:00' }, { day: 3, time: '14:00' }],
+    label: 'Mon 10:00; Wed 14:00' }];
+  api.show(error);
+  panel.querySelector('button').click();
+  assert.equal(document.getElementById('time1').value, '10:00');
+  assert.equal(document.getElementById('time3').value, '14:00');
+  assert.equal(panel.classList.contains('d-none'), true);
 });
 
 test('schedule edits, form reset, and modal close clear stale choices', t => {
@@ -210,7 +227,8 @@ test('dashboard Edit restores assigned teachers separately from the approval adm
         classSessions: [{ _id: classId, title: 'Quran Studies', price: 50, accessDurationDays: 30,
           registrationAlertAdmin: { _id: approvalAdmin, username: 'Approver' },
           instructors: [{ _id: teacher, username: 'Teacher <script>' }],
-          schedule: { startDate: new Date(2026, 11, 28), startTime: '09:00', frequency: 'weekly', durationMinutes: 60, weekDays: [1] } }],
+          schedule: { startDate: new Date(2026, 11, 28), startTime: '09:00', frequency: 'weekly', durationMinutes: 60,
+            weekDays: [1, 3], dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }] } }],
       } : {};
     return { ok: true, json: async () => data };
   };
@@ -230,6 +248,9 @@ test('dashboard Edit restores assigned teachers separately from the approval adm
   assert.equal(container.querySelectorAll('script').length, 0);
   assert.equal(container.parentElement.querySelector('summary').textContent, '1 instructor selected');
   assert.equal(document.getElementById('classSessionEditAlertAdmin').value, approvalAdmin);
+  assert.equal(document.querySelector('#classSessionEditWeekDaysGroup [data-day-time="1"]').value, '09:00');
+  assert.equal(document.querySelector('#classSessionEditWeekDaysGroup [data-day-time="3"]').value, '14:30');
+  assert.equal(document.querySelector('#classSessionEditWeekDaysGroup [data-day-time="3"]').disabled, false);
   assert.match(document.querySelector('[data-session-timezone]').textContent, /Africa\/Accra/);
   container.querySelector(`input[value="${approvalAdmin}"]`).click();
   assert.equal(container.parentElement.querySelector('summary').textContent, '2 instructors selected');
@@ -237,4 +258,5 @@ test('dashboard Edit restores assigned teachers separately from the approval adm
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(submitted.instructorIds, [approvalAdmin, teacher]);
   assert.equal(submitted.registrationAlertAdminId, approvalAdmin);
+  assert.deepEqual(submitted.dayTimes, [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }]);
 });

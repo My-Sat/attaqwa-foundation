@@ -195,6 +195,10 @@ test('session archive uses a confirmation and the archived filter is read-only',
   document.getElementById('deleteConfirmButton').click();
   await settle();
   assert.equal(archived, true);
+  const feedback = document.getElementById('classFeedback');
+  assert.equal(feedback.classList.contains('dashboard-floating-feedback'), true);
+  assert.equal(feedback.dataset.feedbackType, 'success');
+  assert.ok(feedback.querySelector('[aria-label="Dismiss message"]'));
   assert.equal(document.querySelector('[data-action="archive-class-session"]'), null);
   document.getElementById('dashboardStatusFilter').value = 'archived';
   document.getElementById('dashboardFilterForm').dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
@@ -203,6 +207,43 @@ test('session archive uses a confirmation and the archived filter is read-only',
   assert.equal(document.querySelector('[data-action="delete-class-session"]'), null);
   assert.equal(document.querySelector('[data-action="start-class-session"]'), null);
   assert.ok(calls.some(call => call.url.searchParams.get('status') === 'archived'));
+  feedback.querySelector('[aria-label="Dismiss message"]').click();
+  assert.equal(feedback.classList.contains('d-none'), true);
+});
+
+test('weekly session form submits an independent time for each selected day', async t => {
+  const { document, window, calls } = await browser(t, 'sessions');
+  const monday = document.querySelector('#classSessionWeekDaysGroup [data-day-time="1"]');
+  const wednesday = document.querySelector('#classSessionWeekDaysGroup [data-day-time="3"]');
+  assert.equal(monday.disabled, false);
+  assert.equal(wednesday.disabled, true);
+  document.getElementById('classSessionWeekDay3').checked = true;
+  document.getElementById('classSessionWeekDay3').dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(wednesday.disabled, false);
+  monday.value = '09:00';
+  wednesday.value = '14:30';
+  for (const [id, value] of Object.entries({ classSessionTitle: 'Mixed-time class', classSessionPrice: '50',
+    classSessionAccessDurationDays: '30', classSessionAlertAdmin: adminId, classSessionStartDate: '2026-12-28',
+    classSessionDurationMinutes: '60' })) document.getElementById(id).value = value;
+  document.querySelector('#classSessionInstructors input').checked = true;
+  document.getElementById('classSessionForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  const save = calls.find(call => call.url.pathname === '/api/admin/class-sessions' && call.options.method === 'POST');
+  assert.deepEqual(JSON.parse(save.options.body).dayTimes, [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }]);
+});
+
+test('a failed session action remains visible in the viewport and can be dismissed', async t => {
+  const { document } = await browser(t, 'sessions', call => call.url.pathname.endsWith('/archive')
+    ? { ok: false, status: 409, json: async () => ({ error: 'Resolve pending registrations first.' }) } : undefined);
+  document.querySelector('[data-action="archive-class-session"]').click();
+  document.getElementById('deleteConfirmButton').click();
+  await settle();
+  const feedback = document.getElementById('classFeedback');
+  assert.equal(feedback.dataset.feedbackType, 'error');
+  assert.equal(feedback.getAttribute('role'), 'alert');
+  assert.match(feedback.textContent, /Resolve pending registrations/);
+  feedback.querySelector('[aria-label="Dismiss message"]').click();
+  assert.equal(feedback.classList.contains('d-none'), true);
 });
 
 test('list failures and expired authentication show an error instead of empty success', async t => {
@@ -369,6 +410,21 @@ test('registration workspace filters, paginates and preserves safe return URLs',
   const invalid = response();
   await registrationController.postPendingRegistrations({ body: { registrationId: 'invalid', returnTo: 'https://malicious.invalid/' }, flash: () => [] }, invalid, error => { throw error; });
   assert.equal(invalid.redirectTo, '/dashboard/registrations');
+});
+
+test('registration approval flashes render as dismissible viewport notifications', () => {
+  const html = pug.renderFile('views/admin_session_reg.pug', {
+    ...dashboardLocals('registrations'), registrations: [], pagination: { total: 0, page: 1, pages: 1 },
+    filters: { status: 'pending', q: '' }, previousUrl: '', nextUrl: '', returnTo: '/dashboard/registrations',
+    success: ['Registration approved.'], error: ['An SMS could not be delivered.'],
+    isLoggedIn: true, admin: { username: 'Admin' }, unreadMessages: 0, navMessages: [],
+  });
+  const dom = new JSDOM(html);
+  try {
+    assert.ok(dom.window.document.querySelector('.dashboard-flash-stack'));
+    assert.equal(dom.window.document.querySelectorAll('.dashboard-flash-stack .btn-close').length, 2);
+    assert.match(dom.window.document.querySelector('.dashboard-flash-stack').textContent, /Registration approved/);
+  } finally { dom.window.close(); }
 });
 
 test('real page routes require an admin, resolve sections, reject unknown pages and retain legacy redirects', async t => {

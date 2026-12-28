@@ -228,6 +228,38 @@ test('daily and overnight conflicts reach the backend rejection path', async () 
   assert.equal((await save({ weekDays: [0], scheduleStartTime: '01:30' })).statusCode, 201);
 });
 
+test('per-weekday times are saved, validated and checked independently', async () => {
+  const { save, records } = fixture();
+  const plan = { weekDays: [1, 3], dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '14:00' }] };
+  const created = await save(plan);
+  assert.equal(created.statusCode, 201);
+  assert.deepEqual(created.body.classSession.schedule.dayTimes, plan.dayTimes);
+  const id = created.body.classSession._id;
+  assert.deepEqual(records.get(id).schedule.dayTimes, plan.dayTimes);
+  assert.equal((await save({ weekDays: [3], dayTimes: [{ day: 3, time: '09:00' }] })).statusCode, 201);
+  const conflict = await save({ weekDays: [3], dayTimes: [{ day: 3, time: '14:30' }] });
+  assert.equal(conflict.statusCode, 409);
+  assert.deepEqual(conflict.body.suggestions[0].dayTimes, [{ day: 3, time: '15:00' }]);
+  for (const dayTimes of [[], [{ day: 1, time: '09:00' }],
+    [{ day: 1, time: '09:00' }, { day: 1, time: '14:00' }],
+    [{ day: 1, time: '25:00' }, { day: 3, time: '14:00' }],
+    [{ day: 1, time: '09:00' }, { day: 5, time: '14:00' }]]) {
+    assert.equal((await save({ ...plan, dayTimes })).statusCode, 400, JSON.stringify(dayTimes));
+  }
+  assert.equal((await save({ frequency: 'daily', weekDays: [], dayTimes: plan.dayTimes })).statusCode, 400);
+});
+
+test('changing one weekday time is a timetable edit and is blocked by future offline lessons', async () => {
+  const { save, futureOfflineLessons, records } = fixture();
+  const plan = { weekDays: [1, 3], dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '14:00' }] };
+  const id = (await save(plan)).body.classSession._id;
+  futureOfflineLessons.add(id);
+  const changed = await save({ ...plan, dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '15:00' }] }, id);
+  assert.equal(changed.body.code, 'OFFLINE_LESSONS_SCHEDULED');
+  assert.equal(records.get(id).schedule.dayTimes[1].time, '14:00');
+  assert.equal((await save({ ...plan, title: 'New title' }, id)).statusCode, 200);
+});
+
 test('stale suggestions are rejected when another save takes the proposed time', async () => {
   const { save } = fixture();
   await save();

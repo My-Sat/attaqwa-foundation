@@ -285,6 +285,7 @@ exports.getMyClassSessions = asyncHandler(async (req, res) => {
       scheduleStartTime: normalizedSchedule ? normalizedSchedule.startTime : null,
       scheduleFrequency: normalizedSchedule ? normalizedSchedule.frequency : null,
       scheduleWeekDays: normalizedSchedule ? normalizedSchedule.weekDays : [],
+      scheduleDayTimes: normalizedSchedule ? normalizedSchedule.dayTimes : [],
       status,
       registeredAt: registration.createdAt || null,
       approvedAt: registration.approvedAt || null,

@@ -20,6 +20,31 @@
 .dashboard-header-actions, .dashboard-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .dashboard-header-actions { justify-content: flex-end; flex-shrink: 0; max-width: 45%; }
 .dashboard-header-actions .btn { white-space: nowrap; }
+.dashboard-floating-feedback, .dashboard-flash-stack {
+  position: fixed;
+  top: calc(1rem + env(safe-area-inset-top));
+  right: calc(1rem + env(safe-area-inset-right));
+  width: min(440px, calc(100vw - 2rem));
+  z-index: 1040;
+}
+.dashboard-floating-feedback {
+  margin: 0;
+  padding: 1rem 3rem 1rem 1.1rem;
+  border: 1px solid #a9d5bb;
+  border-radius: .8rem;
+  background: #ecf8ef;
+  color: #174f34;
+  box-shadow: 0 12px 32px #152d2250;
+  overflow-wrap: anywhere;
+}
+.dashboard-floating-feedback[data-feedback-type="error"] {
+  border-color: #ecb5b5;
+  background: #fff0ef;
+  color: #8e2424;
+}
+.dashboard-floating-feedback .btn-close { position: absolute; top: .85rem; right: .85rem; }
+.dashboard-flash-stack { display: grid; gap: .5rem; }
+.dashboard-flash-stack .alert { margin: 0; box-shadow: 0 12px 32px #152d2250; overflow-wrap: anywhere; }
 .dashboard-mobile-bar { display: none; }
 .dashboard-skip { position: absolute; left: -10000px; }
 .dashboard-skip:focus { left: 1rem; top: 1rem; z-index: 1100; background: white; padding: 1rem; }
@@ -29,6 +54,11 @@
 .dashboard-search-field > i { position: absolute; left: .8rem; top: .6rem; color: var(--text-1); }
 .dashboard-search-field input { padding-left: 2.3rem; }
 .dashboard-filter-bar .form-select { max-width: 250px; }
+.session-day-time-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: .5rem; }
+.session-day-time-row { display: grid; grid-template-columns: auto 2.6rem minmax(0, 1fr); align-items: center; gap: .55rem; padding: .55rem .75rem; border: 1px solid var(--border-0); border-radius: .65rem; background: #f7faf8; }
+.session-day-time-row .form-check-input { margin: 0; }
+.session-day-time-row .form-control { min-width: 0; }
+.session-day-time-row .form-control:disabled { visibility: hidden; }
 .dashboard-records.admin-item-list { max-height: none; overflow: visible; }
 .dashboard-records .admin-item { background: #fff; border-radius: .8rem; padding: 1.1rem 1.2rem; margin-bottom: .6rem; box-shadow: 0 2px 8px #10212604; }
 .dashboard-records .admin-item > div:first-child { min-width: 0; overflow-wrap: anywhere; }

@@ -131,6 +131,13 @@ test('weekly recurrence respects weekdays, first date, midnight and future dates
   assert.equal(isDue(future, new Date(2027, 2, 2, 23, 30)), null);
 });
 
+test('one-hour reminders follow the selected weekday time rather than the legacy shared time', () => {
+  const mixed = session({ schedule: { startDate: date(0), startTime: '09:00', frequency: 'weekly',
+    durationMinutes: 60, weekDays: [1, 3], dayTimes: [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }] } });
+  assert.equal(isDue(mixed, date(13, 30, 30)).getTime(), date(14, 30, 30).getTime());
+  assert.equal(isDue(mixed, date(8, 0, 30)), null);
+});
+
 test('daily recurrence keeps the local clock time across daylight-saving transitions', () => {
   const output = execFileSync(process.execPath, ['-e', `
     const { getNextSessionStart } = require('./utils/sessionSchedule');

@@ -1,6 +1,6 @@
 (function (root) {
   function createSessionScheduleFeedback(options) {
-    const { form, panel, feedback, timeInput, frequencyInput, weekDayInputs, modal } = options;
+    const { form, panel, feedback, timeInput, frequencyInput, weekDayInputs, dayTimeInputs = [], modal } = options;
     if (!form || !panel) return { clear() {}, revision() { return 0; }, show() { return false; } };
     const document = panel.ownerDocument;
     let revision = 0;
@@ -57,17 +57,32 @@
       const choices = addText('div', '', 'session-conflict-actions');
       suggestions.forEach(suggestion => {
         addButton(choices, `Use ${suggestion.label}`, () => {
-          timeInput.value = suggestion.startTime;
-          timeInput.dispatchEvent(new document.defaultView.Event('change', { bubbles: true }));
+          if (Array.isArray(suggestion.dayTimes)) {
+            suggestion.dayTimes.forEach(({ day, time }) => {
+              const input = dayTimeInputs.find(item => Number(item.dataset.dayTime) === day);
+              if (input) input.value = time;
+            });
+            const first = dayTimeInputs.find(item => Number(item.dataset.dayTime) === suggestion.dayTimes[0]?.day);
+            if (first) first.dispatchEvent(new document.defaultView.Event('change', { bubbles: true }));
+          } else {
+            timeInput.value = suggestion.startTime;
+            const weeklyInputs = frequencyInput.value === 'weekly'
+              ? dayTimeInputs.filter(item => weekDayInputs.some(day => day.checked && day.value === item.dataset.dayTime)) : [];
+            weeklyInputs.forEach(item => { item.value = suggestion.startTime; });
+            (weeklyInputs[0] || timeInput).dispatchEvent(new document.defaultView.Event('change', { bubbles: true }));
+          }
           clear();
           feedback.classList.remove('d-none', 'text-danger');
           feedback.classList.add('text-success');
           feedback.textContent = `Time changed to ${suggestion.label}. Review and save again; availability will be rechecked.`;
-          timeInput.focus();
+          if (Array.isArray(suggestion.dayTimes)) {
+            dayTimeInputs.find(item => Number(item.dataset.dayTime) === suggestion.dayTimes[0]?.day)?.focus();
+          } else (frequencyInput.value === 'weekly' ? dayTimeInputs.find(item => !item.disabled) : timeInput)?.focus();
         });
       });
       const actions = addText('div', '', 'session-conflict-actions mt-3');
-      addButton(actions, 'Choose another time', () => timeInput.focus());
+      addButton(actions, 'Choose another time', () =>
+        (frequencyInput.value === 'weekly' ? dayTimeInputs.find(item => !item.disabled) : timeInput)?.focus());
       addButton(actions, 'Change days / frequency', () => {
         const target = frequencyInput.value === 'weekly' && weekDayInputs.length
           ? weekDayInputs[0]

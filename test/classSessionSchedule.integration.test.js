@@ -135,6 +135,19 @@ test('overnight conflicts across the week boundary are blocked', async () => {
   assert.equal((await save({ weekDays: [0], scheduleStartTime: '01:30' })).status, 201);
 });
 
+test('different weekday times persist and conflict only at the corresponding day and time', async () => {
+  const dayTimes = [{ day: 1, time: '09:00' }, { day: 3, time: '14:30' }];
+  const created = await save({ weekDays: [1, 3], dayTimes });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.classSession.schedule.dayTimes, dayTimes);
+  const stored = await ClassSession.findById(created.body.classSession._id).lean();
+  assert.deepEqual(stored.schedule.dayTimes.map(({ day, time }) => ({ day, time })), dayTimes);
+  assert.equal((await save({ weekDays: [3], scheduleStartTime: '09:00' })).status, 201);
+  const overlap = await save({ weekDays: [3], scheduleStartTime: '14:45' });
+  assert.equal(overlap.status, 409);
+  assert.equal(overlap.body.suggestions[0].startTime, '15:30');
+});
+
 test('different days and back-to-back classes remain allowed', async () => {
   assert.equal((await save()).status, 201);
   assert.equal((await save({ scheduleStartTime: '10:00' })).status, 201);

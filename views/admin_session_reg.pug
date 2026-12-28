@@ -16,15 +16,18 @@ block dashboardContent
           option(value=option[0] selected=filters.status === option[0])= option[1]
     button.btn.admin-btn(type="submit") Apply
     a.btn.btn-outline-secondary(href="/dashboard/registrations") Reset
-  if success && success.length > 0
-    .alert.alert-success
-      each msg in success
-        p.mb-0= msg
-
-  if error && error.length > 0
-    .alert.alert-danger
-      each msg in error
-        p.mb-0= msg
+  if (success && success.length > 0) || (error && error.length > 0)
+    .dashboard-flash-stack(aria-label='Registration notifications')
+      if success && success.length > 0
+        .alert.alert-success.alert-dismissible(role='status')
+          each msg in success
+            p.mb-0= msg
+          button.btn-close(type='button' data-bs-dismiss='alert' aria-label='Dismiss success message')
+      if error && error.length > 0
+        .alert.alert-danger.alert-dismissible(role='alert')
+          each msg in error
+            p.mb-0= msg
+          button.btn-close(type='button' data-bs-dismiss='alert' aria-label='Dismiss error message')
 
   .dashboard-registration-table
     .table-responsive

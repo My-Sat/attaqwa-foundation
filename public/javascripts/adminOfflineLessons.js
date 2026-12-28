@@ -25,8 +25,20 @@
   updateTiming();
 
   function notice(message, error = false) {
-    feedback.className = `alert ${error ? 'alert-danger' : 'alert-success'}`;
+    feedback.classList.remove('d-none', 'alert-danger', 'alert-success');
+    feedback.classList.add(error ? 'alert-danger' : 'alert-success');
+    feedback.dataset.feedbackType = error ? 'error' : 'success';
+    feedback.setAttribute('role', error ? 'alert' : 'status');
     feedback.textContent = message;
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'btn-close';
+    dismiss.setAttribute('aria-label', 'Dismiss message');
+    dismiss.addEventListener('click', () => {
+      feedback.classList.add('d-none');
+      feedback.textContent = '';
+    });
+    feedback.append(dismiss);
   }
   async function request(url, body) {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });

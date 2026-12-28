@@ -20,7 +20,8 @@ function scheduleChanged(before, after) {
   const normalized = value => {
     const schedule = getNormalizedSchedule(value);
     return JSON.stringify({ startDate: schedule.startDate?.getTime() || null, startTime: schedule.startTime,
-      durationMinutes: schedule.durationMinutes, frequency: schedule.frequency, weekDays: schedule.weekDays });
+      durationMinutes: schedule.durationMinutes, frequency: schedule.frequency, weekDays: schedule.weekDays,
+      dayTimes: schedule.dayTimes });
   };
   return normalized(before) !== normalized(after);
 }

@@ -106,7 +106,7 @@ function parseClassSessionPayload(body) {
   const rawStartTime = (body.scheduleStartTime || '').toString().trim();
   const price = getSessionPrice(body.price);
   const rawAccessDurationDays = Number(body.accessDurationDays);
-  const startTime = normalizeStartTime(rawStartTime);
+  const submittedDayTimes = body.dayTimes;
   const durationMinutes = normalizeDurationMinutes(body.durationMinutes);
   const frequency = normalizeFrequency(body.frequency);
   const startDate = normalizeStartDate(rawStartDate);
@@ -139,10 +139,6 @@ function parseClassSessionPayload(body) {
     return { error: 'Enter a valid session start date.' };
   }
 
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(rawStartTime)) {
-    return { error: 'Enter a valid session start time (00:00 to 23:59).' };
-  }
-
   const rawDuration = Number(body.durationMinutes);
   if (!Number.isInteger(rawDuration) || rawDuration < 15 || rawDuration > 720) {
     return { error: 'Duration must be a whole number between 15 and 720 minutes.' };
@@ -161,6 +157,36 @@ function parseClassSessionPayload(body) {
     return { error: 'Select at least one weekday for weekly sessions.' };
   }
 
+  const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if ((frequency === 'daily' || submittedDayTimes === undefined) && !validTime(rawStartTime)) {
+    return { error: 'Enter a valid session start time (00:00 to 23:59).' };
+  }
+  let dayTimes = [];
+  if (frequency === 'weekly') {
+    if (submittedDayTimes === undefined) {
+      dayTimes = weekDays.map(day => ({ day, time: rawStartTime }));
+    } else {
+      if (!Array.isArray(submittedDayTimes) || submittedDayTimes.length !== weekDays.length) {
+        return { error: 'Set a time for every selected weekday.' };
+      }
+      const seen = new Set();
+      for (const item of submittedDayTimes) {
+        const day = item && /^[0-6]$/.test(String(item.day)) ? Number(item.day) : NaN;
+        const time = item && typeof item.time === 'string' ? item.time.trim() : '';
+        if (!Number.isInteger(day) || !weekDays.includes(day) || seen.has(day) || !validTime(time)) {
+          return { error: 'Each selected weekday needs one valid time (00:00 to 23:59).' };
+        }
+        seen.add(day);
+        dayTimes.push({ day, time });
+      }
+      dayTimes.sort((a, b) => a.day - b.day);
+    }
+  }
+  if (frequency === 'daily' && Array.isArray(submittedDayTimes) && submittedDayTimes.length) {
+    return { error: 'Daily sessions use one start time, not weekday times.' };
+  }
+  const startTime = frequency === 'daily' ? normalizeStartTime(rawStartTime) : dayTimes[0].time;
+
   return {
     title,
     registrationAlertAdminId,
@@ -173,6 +199,7 @@ function parseClassSessionPayload(body) {
       durationMinutes,
       frequency,
       weekDays,
+      dayTimes: submittedDayTimes === undefined ? [] : dayTimes,
     },
   };
 }
@@ -202,6 +229,7 @@ function buildClassSessionResponse(session, registrationCount, activeSessionId) 
       durationMinutes: schedule.durationMinutes,
       frequency: schedule.frequency,
       weekDays: schedule.weekDays,
+      dayTimes: schedule.dayTimes,
     },
     scheduleSummary: getScheduleSummary(session),
     isLiveActive: activeSessionId && String(session._id) === activeSessionId,

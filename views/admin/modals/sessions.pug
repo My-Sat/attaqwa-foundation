@@ -30,10 +30,9 @@
           .mb-3
             label.form-label(for="classSessionStartDate") First Session Date
             input#classSessionStartDate.form-control(type="date" name="scheduleStartDate" required)
-          .mb-3
-            label.form-label(for="classSessionStartTime") Session Start Time
-            input#classSessionStartTime.form-control(type="time" name="scheduleStartTime" required)
-            small.text-muted(data-session-timezone) Times follow the site's configured timezone.
+          .mb-3#classSessionDailyTimeGroup(hidden)
+            label.form-label(for="classSessionStartTime") Daily Start Time
+            input#classSessionStartTime.form-control(type="time" name="scheduleStartTime" value="18:00" disabled)
           .mb-3
             label.form-label(for="classSessionDurationMinutes") Session Duration (Minutes)
             input#classSessionDurationMinutes.form-control(type="number" name="durationMinutes" min="15" max="720" step="5" value="60" required)
@@ -43,10 +42,11 @@
               option(value="weekly" selected) Weekly
               option(value="daily") Every day
           .mb-3#classSessionWeekDaysGroup
-            label.form-label Week days (for weekly sessions)
-            .d-flex.flex-wrap.gap-2
+            label.form-label Day and time (weekly sessions)
+            p.small.text-muted.mb-2 Choose each class day and set its own start time.
+            .session-day-time-list
               each dayLabel, dayValue in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-                .form-check
+                .session-day-time-row
                   input.form-check-input(
                     id=`classSessionWeekDay${dayValue}`
                     type="checkbox"
@@ -55,6 +55,8 @@
                     checked=dayValue === 1
                   )
                   label.form-check-label(for=`classSessionWeekDay${dayValue}`)= dayLabel
+                  input.form-control.form-control-sm(type="time" name=`dayTime${dayValue}` data-day-time=dayValue aria-label=`${dayLabel} start time` value="18:00" disabled=dayValue !== 1 required=dayValue === 1)
+          p.small.text-muted(data-session-timezone) Times follow the site's configured timezone.
           p#classSessionModalFeedback.admin-feedback.d-none
           #classSessionConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
         .modal-footer
@@ -94,10 +96,9 @@
           .mb-3
             label.form-label(for="classSessionEditStartDate") First Session Date
             input#classSessionEditStartDate.form-control(type="date" name="scheduleStartDate" required)
-          .mb-3
-            label.form-label(for="classSessionEditStartTime") Session Start Time
-            input#classSessionEditStartTime.form-control(type="time" name="scheduleStartTime" required)
-            small.text-muted(data-session-timezone) Times follow the site's configured timezone.
+          .mb-3#classSessionEditDailyTimeGroup(hidden)
+            label.form-label(for="classSessionEditStartTime") Daily Start Time
+            input#classSessionEditStartTime.form-control(type="time" name="scheduleStartTime" value="18:00" disabled)
           .mb-3
             label.form-label(for="classSessionEditDurationMinutes") Session Duration (Minutes)
             input#classSessionEditDurationMinutes.form-control(type="number" name="durationMinutes" min="15" max="720" step="5" required)
@@ -107,10 +108,11 @@
               option(value="weekly") Weekly
               option(value="daily") Every day
           .mb-3#classSessionEditWeekDaysGroup
-            label.form-label Week days (for weekly sessions)
-            .d-flex.flex-wrap.gap-2
+            label.form-label Day and time (weekly sessions)
+            p.small.text-muted.mb-2 Choose each class day and set its own start time.
+            .session-day-time-list
               each dayLabel, dayValue in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-                .form-check
+                .session-day-time-row
                   input.form-check-input(
                     id=`classSessionEditWeekDay${dayValue}`
                     type="checkbox"
@@ -118,6 +120,8 @@
                     value=dayValue
                   )
                   label.form-check-label(for=`classSessionEditWeekDay${dayValue}`)= dayLabel
+                  input.form-control.form-control-sm(type="time" name=`dayTime${dayValue}` data-day-time=dayValue aria-label=`${dayLabel} start time` value="18:00" disabled)
+          p.small.text-muted(data-session-timezone) Times follow the site's configured timezone.
           p#classSessionEditModalFeedback.admin-feedback.d-none
           #classSessionEditConflicts.session-conflict-panel.d-none(role="alert" tabindex="-1")
         .modal-footer

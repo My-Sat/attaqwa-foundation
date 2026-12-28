@@ -12,6 +12,9 @@ Both dashboard session endpoints (`POST /api/admin/class-sessions` and
 - All class sessions share one recurring timetable, regardless of the alert admin.
 - Daily and weekly occurrences, duration, and midnight/week-boundary crossings
   are checked. A class ending exactly when another starts is allowed.
+- Weekly sessions have one start time per selected weekday. Daily sessions retain
+  one start time. Existing weekly sessions without `dayTimes` keep using their
+  original `startTime` for every selected day; no data migration is required.
 - An edit excludes its own record, but is checked against every other session.
 - There is no recurrence end date. Different first dates do not make an
   otherwise overlapping weekly pattern safe. Access duration is a student's
@@ -29,11 +32,20 @@ three `suggestions`. Suggestions keep the entered days, frequency and duration.
 They are not reservations; every subsequent save checks current availability.
 
 The Add/Edit Session modal preserves form values, shows the conflicts, and
-offers suggested times or controls to change the time/days manually. Selecting
-a suggestion only updates the time; the admin must review and save again. If
+offers suggested times or controls to change the time/days manually. Weekly
+suggestions update only the affected weekday times while preserving the other
+days. Selecting a suggestion does not save automatically; the admin must review
+and save again. If
 the timetable is full for that pattern, the modal explains that the days,
 frequency or duration need to change. The existing Cancel button remains
 available. There is no force-save option.
+
+The weekly API payload includes `weekDays` and matching `dayTimes`, for example
+`"weekDays":[1,3],"dayTimes":[{"day":1,"time":"09:00"},{"day":3,"time":"14:30"}]`.
+Every selected day requires exactly one valid `HH:mm` time; duplicate, missing,
+or unselected days are rejected. Daily payloads use `scheduleStartTime` and
+`dayTimes: []`. Old clients that omit `dayTimes` may still submit the previous
+shared `scheduleStartTime` format.
 
 ## Database requirement
 

@@ -35,7 +35,7 @@ block dashboardContent
             input#offlineConfirmMissed.form-check-input(type='checkbox' name='confirmMissed')
             label.form-check-label(for='offlineConfirmMissed') I confirm the live lesson was not delivered for this completed class date.
           button.btn.admin-btn.mt-3(type='submit') Create draft
-    p#offlineFeedback.alert.d-none(role='status')
+    p#offlineFeedback.alert.dashboard-floating-feedback.d-none(role='status' aria-live='polite')
     h3.mt-4.mb-3 Lessons
     if lessons.length
       - var firstDraft = lessons.find(item => item.status === 'draft' && typeof openDraftId !== 'undefined' && String(item._id) === openDraftId) || lessons.find(item => item.status === 'draft')

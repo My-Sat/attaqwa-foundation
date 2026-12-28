@@ -1,7 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+const { execFileSync } = require('node:child_process');
 const { checkSessionSchedule, describeSchedule } = require('../utils/sessionConflicts');
-const { normalizeStartDate, normalizeStartTime } = require('../utils/sessionSchedule');
+const { normalizeStartDate, normalizeStartTime, getNextSessionStart, getScheduleSummary } = require('../utils/sessionSchedule');
 
 const schedule = (overrides = {}) => ({
   startDate: new Date('2026-12-28T00:00:00'),
@@ -82,6 +85,89 @@ test('uses the existing defaults for legacy sessions without schedules', () => {
 
 test('descriptions identify recurrence and next-day endings', () => {
   assert.equal(describeSchedule(schedule({ startTime: '23:30', durationMinutes: 120 })), 'Mon, 11:30 PM - 1:30 AM (next day)');
+});
+
+test('weekly schedules use each selected weekday time for display and the next class', () => {
+  const plan = { schedule: schedule({ weekDays: [1, 3], dayTimes: [
+    { day: 1, time: '09:00' }, { day: 3, time: '14:30' },
+  ] }) };
+  assert.match(getScheduleSummary(plan), /Mon 09:00, Wed 14:30/);
+  assert.equal(getNextSessionStart(plan, new Date(2026, 11, 28, 9, 1)).getTime(),
+    new Date(2026, 11, 30, 14, 30).getTime());
+  assert.equal(getNextSessionStart(plan, new Date(2026, 11, 30, 14, 31)).getTime(),
+    new Date(2027, 0, 4, 9).getTime());
+  assert.match(describeSchedule(plan.schedule), /Mon, 9:00 AM.*Wed, 2:30 PM/);
+});
+
+test('student countdown rolls from one weekday time to the next without a refresh', () => {
+  const startDate = new Date(2026, 11, 28).toISOString();
+  const dom = new JSDOM(`<span data-countdown-target="${new Date(2026, 11, 28, 9).toISOString()}"
+    data-schedule-start-date="${startDate}" data-schedule-start-time="09:00"
+    data-schedule-frequency="weekly" data-schedule-week-days="1,3"
+    data-schedule-day-times='[{"day":1,"time":"09:00"},{"day":3,"time":"14:30"}]'></span>`,
+  { runScripts: 'outside-only' });
+  try {
+    let now = new Date(2026, 11, 28, 9, 0, 1);
+    let tick;
+    const OriginalDate = dom.window.Date;
+    dom.window.Date = class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : [now.getTime()])); }
+      static now() { return now.getTime(); }
+    };
+    dom.window.setInterval = callback => { tick = callback; return 1; };
+    dom.window.eval(fs.readFileSync('public/javascripts/myClassSessions.js', 'utf8'));
+    dom.window.dispatchEvent(new dom.window.Event('load'));
+    const countdown = dom.window.document.querySelector('[data-countdown-target]');
+    assert.match(countdown.textContent, /2d 05h 29m/);
+    now = new Date(2026, 11, 30, 14, 30, 1);
+    tick();
+    assert.match(countdown.textContent, /4d 18h 29m/);
+  } finally { dom.window.close(); }
+});
+
+test('student countdown uses Ghana class time when the browser is in another timezone', () => {
+  const script = `
+    const fs = require('node:fs');
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<span data-countdown-target="2026-12-28T09:00:00.000Z" data-schedule-start-date="2026-12-28T00:00:00.000Z" data-schedule-start-time="09:00" data-schedule-frequency="weekly" data-schedule-week-days="1,3" data-schedule-day-times="[{&quot;day&quot;:1,&quot;time&quot;:&quot;09:00&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;14:30&quot;}]"></span>', { runScripts: 'outside-only' });
+    const OriginalDate = dom.window.Date;
+    dom.window.Date = class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : ['2026-12-28T09:00:01.000Z'])); }
+      static now() { return Date.parse('2026-12-28T09:00:01.000Z'); }
+    };
+    dom.window.setInterval = () => 1;
+    dom.window.eval(fs.readFileSync('public/javascripts/myClassSessions.js', 'utf8'));
+    dom.window.dispatchEvent(new dom.window.Event('load'));
+    process.stdout.write(dom.window.document.querySelector('span').textContent);
+    dom.window.close();
+  `;
+  const output = execFileSync(process.execPath, ['-e', script], {
+    cwd: process.cwd(), env: { ...process.env, TZ: 'America/Los_Angeles' }, encoding: 'utf8',
+  });
+  assert.match(output, /2d 05h 29m/);
+});
+
+test('a shared weekday clashes only at its own time and suggestions retain other day times', () => {
+  const proposed = schedule({ weekDays: [1, 3], dayTimes: [
+    { day: 1, time: '09:30' }, { day: 3, time: '14:00' },
+  ] });
+  const occupied = [existing({ weekDays: [1], startTime: '09:00' })];
+  const result = checkSessionSchedule(proposed, occupied);
+  assert.equal(result.conflicts.length, 1);
+  assert.equal(result.suggestions[0].dayTimes[1].time, '14:00');
+  assert.equal(result.suggestions[0].dayTimes[0].time, '10:00');
+  assert.equal(checkSessionSchedule({ ...proposed, dayTimes: result.suggestions[0].dayTimes }, occupied).conflicts.length, 0);
+  assert.equal(checkSessionSchedule({ ...proposed, dayTimes: [
+    { day: 1, time: '10:00' }, { day: 3, time: '14:00' },
+  ] }, occupied).conflicts.length, 0);
+});
+
+test('per-day schedules detect overnight conflicts and overlap between their own days', () => {
+  const late = schedule({ weekDays: [6], dayTimes: [{ day: 6, time: '23:30' }], durationMinutes: 120 });
+  const sunday = schedule({ weekDays: [0, 3], dayTimes: [{ day: 0, time: '00:30' }, { day: 3, time: '18:00' }] });
+  assert.equal(checkSessionSchedule(sunday, [existing(late)]).conflicts.length, 1);
+  const own = schedule({ weekDays: [0, 6], dayTimes: [{ day: 0, time: '00:30' }, { day: 6, time: '23:30' }], durationMinutes: 120 });
+  assert.equal(checkSessionSchedule(own, []).conflicts[0].title, 'Selected days within this session');
 });
 
 test('date-only parsing rejects calendar overflow and retains the entered local day', () => {

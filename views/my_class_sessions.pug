@@ -61,6 +61,7 @@ block content
                         data-schedule-start-time=(record.scheduleStartTime || '')
                         data-schedule-frequency=(record.scheduleFrequency || 'weekly')
                         data-schedule-week-days=(record.scheduleWeekDays && record.scheduleWeekDays.length ? record.scheduleWeekDays.join(',') : '')
+                        data-schedule-day-times=JSON.stringify(record.scheduleDayTimes || [])
                       )
                         | Calculating...
                     else
