@@ -1,0 +1,48 @@
+extends layout
+
+block styles
+  link(rel='stylesheet' href='/stylesheets/offlineLessons.css')
+
+block content
+  main.offline-student-shell(data-session-id=String(session._id) data-next-release-at=nextReleaseAt ? new Date(nextReleaseAt).toISOString() : '')
+    a.offline-back(href='/my_class_sessions') Back to my classes
+    header.offline-student-header
+      p.offline-eyebrow Your learning library
+      h1= session.title
+      p Latest offline lessons appear first. Materials marked New have not been opened yet.
+      small.text-muted Dates and times shown in Ghana time (GMT).
+    p#offlineStudentFeedback.alert.d-none(role='status')
+    if typeof pendingCorrection !== 'undefined' && pendingCorrection
+      p.alert.alert-info(role='status') Your instructor is correcting a previously released lesson. Its updated materials will appear here when published.
+    if lessons.length
+      each lesson, index in lessons
+        section.offline-student-lesson
+          .offline-lesson-heading
+            div
+              span.offline-eyebrow= index === 0 ? 'Latest lesson' : 'Earlier lesson'
+              h2= lesson.startsAtLabel
+              p= lesson.mode === 'correction' ? 'Corrected offline class materials' : lesson.mode === 'replacement' ? 'Replacement for a missed class' : 'Offline class materials'
+            span.offline-count #{lesson.materials.length} material(s)
+          .offline-student-materials
+            each material in lesson.materials
+              article.offline-student-material(data-lesson-id=String(lesson._id) data-material-id=String(material._id) data-kind=material.kind)
+                .offline-material-meta
+                  i.bi(class=material.kind === 'video' ? 'bi-play-circle' : material.kind === 'audio' ? 'bi-music-note' : 'bi-file-earmark-pdf' aria-hidden='true')
+                  div
+                    h3= material.title
+                    span.offline-progress-label= material.progress && material.progress.completedAt ? 'Completed' : material.progress ? 'In progress' : 'New'
+                .offline-material-actions
+                  button.btn.btn-sm.btn-outline-primary(type='button' data-open-material) #{material.kind === 'pdf' ? 'Open PDF' : 'Play'}
+                  button.btn.btn-sm.btn-outline-success(type='button' data-complete-material disabled=Boolean(material.progress && material.progress.completedAt)) #{material.progress && material.progress.completedAt ? 'Completed' : 'Mark complete'}
+                .offline-player
+    else
+      .offline-empty
+        i.bi.bi-collection-play(aria-hidden='true')
+        h2 No released lessons yet
+        if nextReleaseLabel
+          p The next offline lesson unlocks #{nextReleaseLabel} (Ghana time). This page will refresh automatically.
+        else
+          p Your instructor will notify you when an offline lesson is ready.
+
+block scripts
+  script(src='/javascripts/offlineLessons.js')

@@ -13,6 +13,9 @@ const { checkSessionSchedule } = require('../utils/sessionConflicts');
 const User = require('../models/users');
 const Message = require('../models/messages');
 const SessionReminder = require('../models/session_reminder');
+const OfflineLesson = require('../models/offline_lesson');
+const OfflineLessonArchive = require('../models/offline_lesson_archive');
+const offlineLessons = require('../controllers/offlineLessons');
 const { createSessionReminderProcessor } = require('../services/sessionStartReminder');
 
 let replicaSet;
@@ -34,6 +37,8 @@ before(async () => {
   await Registration.createCollection();
   await ScheduleGuard.createCollection();
   await SessionReminder.createCollection();
+  await OfflineLesson.init();
+  await OfflineLessonArchive.init();
   await Message.createCollection();
   await Admin.collection.insertOne({ _id: adminId, username: 'test-admin' });
   const app = express();
@@ -56,6 +61,8 @@ beforeEach(async () => {
   await ScheduleGuard.deleteMany({});
   await Registration.deleteMany({});
   await SessionReminder.deleteMany({});
+  await OfflineLesson.deleteMany({});
+  await OfflineLessonArchive.deleteMany({});
   await Message.deleteMany({});
   await User.deleteMany({});
 });
@@ -218,4 +225,46 @@ test('session endpoints still reject unauthenticated requests', async () => {
   assert.equal(response.status, 302);
   assert.equal(response.headers.get('location'), '/signin');
   assert.equal(await ClassSession.countDocuments(), 0);
+});
+
+test('real transaction archives a released lesson and publishes a correction for the same class date', async () => {
+  const startsAt = new Date(Date.now() - 3 * 86400000);
+  const classSession = await ClassSession.create({
+    title: 'Offline correction test', instructorIds: [adminId],
+    schedule: { startDate: startsAt, startTime: '09:00', frequency: 'daily', durationMinutes: 60 },
+  });
+  const oldMaterialId = new mongoose.Types.ObjectId();
+  const lesson = await OfflineLesson.create({ classSessionId: classSession._id, startsAt,
+    createdBy: adminId, status: 'published', mode: 'scheduled', availableAt: startsAt,
+    materials: [{ _id: oldMaterialId, title: 'Original PDF', kind: 'pdf', status: 'ready',
+      storageId: 'old-private-key', mimeType: 'application/pdf', sizeBytes: 10 }] });
+  const req = { params: { sessionId: String(classSession._id), lessonId: String(lesson._id) },
+    session: { admin: { id: String(adminId) } }, body: {} };
+  const res = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; } });
+  const archived = res();
+  await offlineLessons.archiveAndReplace(req, archived, error => { throw error; });
+  assert.equal(archived.statusCode, 200);
+  const correction = await OfflineLesson.findById(lesson._id).lean();
+  assert.equal(correction.status, 'draft');
+  assert.equal(correction.revision, 2);
+  assert.deepEqual(correction.materials, []);
+  const snapshot = await OfflineLessonArchive.findOne({ sourceLessonId: lesson._id }).lean();
+  assert.equal(String(snapshot.original.materials[0]._id), String(oldMaterialId));
+  assert.equal(String(correction.replacesLessonId), String(snapshot._id));
+  assert.equal(await OfflineLesson.countDocuments({ classSessionId: classSession._id, startsAt }), 1);
+
+  const newMaterialId = new mongoose.Types.ObjectId();
+  await OfflineLesson.updateOne({ _id: lesson._id }, { $push: { materials: {
+    _id: newMaterialId, title: 'Corrected PDF', kind: 'pdf', status: 'ready',
+    storageId: 'new-private-key', mimeType: 'application/pdf', sizeBytes: 12,
+  } } });
+  const published = res();
+  await offlineLessons.publish(req, published, error => { throw error; });
+  assert.equal(published.statusCode, 200);
+  const current = await OfflineLesson.findById(lesson._id).lean();
+  assert.equal(current.mode, 'correction');
+  assert.equal(current.materials.length, 1);
+  assert.equal(String(current.materials[0]._id), String(newMaterialId));
+  assert.equal(await OfflineLessonArchive.countDocuments({ sourceLessonId: lesson._id }), 1);
 });

@@ -1,0 +1,14 @@
+extends layout
+
+block styles
+  link(rel='stylesheet' href='/stylesheets/offlineLessons.css')
+
+block content
+  .offline-student-shell
+    .offline-empty
+      i.bi.bi-lock(aria-hidden='true')
+      h1 Class materials unavailable
+      p= reason
+      .d-flex.justify-content-center.flex-wrap.gap-2
+        a.btn.btn-outline-secondary(href='/my_class_sessions') My classes
+        a.btn.btn-success(href='/register') Register for a session

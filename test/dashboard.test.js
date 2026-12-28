@@ -172,6 +172,39 @@ test('deleting a last-page row refreshes only that section and accepts the clamp
   assert.ok(calls.every(call => call.url.pathname.startsWith('/api/admin/articles') || call.url.pathname.endsWith('/badges')));
 });
 
+test('session archive uses a confirmation and the archived filter is read-only', async t => {
+  let archived = false;
+  const { document, calls } = await browser(t, 'sessions', call => {
+    if (call.url.pathname.endsWith('/archive')) {
+      assert.equal(call.options.method, 'POST');
+      archived = true;
+      return { ok: true, json: async () => ({ success: true }) };
+    }
+    if (call.url.pathname === '/api/admin/class-sessions') return { ok: true, json: async () => ({
+      classSessions: !archived && !call.url.searchParams.has('status') ? [{ _id: sessionId, title: 'Quran Studies',
+        registrationCount: 2, instructors: [], schedule: {} }] :
+        call.url.searchParams.get('status') === 'archived' ? [{ _id: sessionId, title: 'Quran Studies',
+          archivedAt: new Date().toISOString(), registrationCount: 2, instructors: [], schedule: {} }] : [],
+      pagination: { total: 1, pages: 1, page: 1, limit: 20 },
+    }) };
+  });
+  document.querySelector('[data-action="archive-class-session"]').click();
+  await settle();
+  assert.equal(archived, false);
+  assert.equal(document.getElementById('deleteConfirmButton').textContent, 'Archive');
+  document.getElementById('deleteConfirmButton').click();
+  await settle();
+  assert.equal(archived, true);
+  assert.equal(document.querySelector('[data-action="archive-class-session"]'), null);
+  document.getElementById('dashboardStatusFilter').value = 'archived';
+  document.getElementById('dashboardFilterForm').dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
+  await settle();
+  assert.match(document.getElementById('classList').textContent, /Archived/);
+  assert.equal(document.querySelector('[data-action="delete-class-session"]'), null);
+  assert.equal(document.querySelector('[data-action="start-class-session"]'), null);
+  assert.ok(calls.some(call => call.url.searchParams.get('status') === 'archived'));
+});
+
 test('list failures and expired authentication show an error instead of empty success', async t => {
   const { document } = await browser(t, 'admins', call => call.url.pathname === '/api/admin/admins'
     ? { ok: true, redirected: true, json: async () => ({}) } : undefined);
@@ -268,6 +301,47 @@ test('question and article status filters are applied server-side', async t => {
     const res = response();
     await controller[method]({ query: { status } }, res, error => { throw error; });
   }
+});
+
+test('session list filters active and archived records at the database', async t => {
+  const captured = [];
+  t.mock.method(ClassSession, 'find', filter => {
+    captured.push(filter);
+    return { populate() { return this; }, sort: async () => [] };
+  });
+  t.mock.method(LiveClassState, 'findOne', async () => null);
+  t.mock.method(Registration, 'aggregate', async () => []);
+  for (const status of ['', 'archived']) {
+    await controller.getClassSessions({ query: { status } }, response(), error => { throw error; });
+  }
+  assert.deepEqual(captured, [{ archivedAt: null }, { archivedAt: { $ne: null } }]);
+});
+
+test('archived sessions reject new registrations and cannot be hard-deleted', async t => {
+  const flashes = [];
+  t.mock.method(ClassSession, 'findById', () => ({ populate: async () => ({ _id: sessionId, archivedAt: new Date() }) }));
+  const req = { body: { sessionId, paymentReference: 'payment-123' }, session: { user: { id: adminId } },
+    flash: (...args) => { flashes.push(args); return []; } };
+  const registration = response();
+  await registrationController.postClassSessionRegistration(req, registration, error => { throw error; });
+  assert.equal(registration.redirectTo, '/register');
+  assert.match(flashes.at(-1)[1], /no longer accepting registrations/);
+});
+
+test('hard delete refuses sessions with registration history without deleting anything', async t => {
+  let deleted = false;
+  t.mock.method(ClassSession, 'findById', async () => ({ _id: sessionId }));
+  t.mock.method(ClassSession, 'findByIdAndDelete', async () => { deleted = true; });
+  const OfflineLesson = require('../models/offline_lesson');
+  const OfflineLessonArchive = require('../models/offline_lesson_archive');
+  t.mock.method(OfflineLesson, 'exists', async () => null);
+  t.mock.method(OfflineLessonArchive, 'exists', async () => null);
+  t.mock.method(Registration, 'exists', async () => ({ _id: rowId }));
+  const res = response();
+  await controller.deleteClassSession({ params: { id: sessionId } }, res, error => { throw error; });
+  assert.equal(res.code, 409);
+  assert.match(res.body.error, /Archive it instead/);
+  assert.equal(deleted, false);
 });
 
 test('category aggregation limits the page before looking up videos', async t => {

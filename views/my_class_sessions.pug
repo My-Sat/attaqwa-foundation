@@ -16,6 +16,7 @@ block content
             thead
               tr
                 th Session
+                th Materials
                 th Price
                 th Status
                 th Schedule
@@ -27,7 +28,15 @@ block content
             tbody
               each record in records
                 tr
-                  td= record.sessionTitle
+                  td
+                    div= record.sessionTitle
+                    if record.isArchived
+                      span.badge.text-bg-secondary Archived
+                  td
+                    if record.status === 'Approved' && record.sessionId
+                      a.btn.btn-sm.btn-outline-primary(href=`/class_materials/${record.sessionId}`) View materials
+                    else
+                      span.text-muted Not available
                   td GHC #{Number(record.sessionPrice || 0).toFixed(2)}
                   td
                     if record.status === 'Approved'
@@ -43,7 +52,9 @@ block content
                     if record.durationMinutes
                       small.text-muted Duration: #{record.durationMinutes} min
                   td
-                    if record.nextSessionStartAt
+                    if record.isArchived
+                      span.text-muted No upcoming class
+                    else if record.nextSessionStartAt
                       span.class-session-countdown-badge(
                         data-countdown-target=(new Date(record.nextSessionStartAt).toISOString())
                         data-schedule-start-date=(record.scheduleStartDate ? new Date(record.scheduleStartDate).toISOString() : '')

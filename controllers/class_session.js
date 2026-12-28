@@ -16,7 +16,7 @@ exports.getClassSessionRegistration = asyncHandler(async (req, res) => {
     : '';
   const success = req.flash('success');
   const error = req.flash('error');
-  const classSessions = await ClassSession.find().sort({ title: 1 });
+  const classSessions = await ClassSession.find({ archivedAt: null }).sort({ title: 1 });
   const sessionOptions = classSessions.map((session) => ({
     _id: session._id,
     title: session.title,
@@ -55,6 +55,10 @@ exports.postClassSessionRegistration = asyncHandler(async (req, res) => {
     .populate('registrationAlertAdminId', 'username phoneNumber');
   if (!selectedSession) {
     req.flash('error', 'Selected session does not exist.');
+    return res.redirect('/register');
+  }
+  if (selectedSession.archivedAt) {
+    req.flash('error', 'This session is no longer accepting registrations. Choose another available session.');
     return res.redirect('/register');
   }
 
@@ -164,13 +168,17 @@ exports.postPendingRegistrations = asyncHandler(async (req, res) => {
   try {
     const registration = await Registration.findById(registrationId)
       .populate('userId', 'username phoneNumber')
-      .populate('classSessionId', 'title accessDurationDays');
+      .populate('classSessionId', 'title accessDurationDays archivedAt');
     if (!registration) {
       req.flash('error', 'Registration not found.');
       return res.redirect(returnTo);
     }
     if (!registration.userId || !registration.classSessionId) {
       req.flash('error', 'This registration belongs to a deleted user or session and cannot be approved.');
+      return res.redirect(returnTo);
+    }
+    if (registration.classSessionId.archivedAt) {
+      req.flash('error', 'This session is archived and cannot be approved. Contact the applicant about their pending payment.');
       return res.redirect(returnTo);
     }
 
@@ -241,7 +249,7 @@ exports.getMyClassSessions = asyncHandler(async (req, res) => {
   const now = new Date();
 
   const registrations = await Registration.find({ userId })
-    .populate('classSessionId', 'title price accessDurationDays schedule')
+    .populate('classSessionId', 'title price accessDurationDays schedule archivedAt')
     .sort({ createdAt: -1 });
 
   const records = registrations.map((registration) => {
@@ -254,12 +262,14 @@ exports.getMyClassSessions = asyncHandler(async (req, res) => {
 
     const sessionData = registration.classSessionId;
     const normalizedSchedule = sessionData ? getNormalizedSchedule(sessionData) : null;
-    const nextSessionStartAt = sessionData && status === 'Approved'
+    const nextSessionStartAt = sessionData && !sessionData.archivedAt && status === 'Approved'
       ? getNextSessionStart(sessionData)
       : null;
 
     return {
+      sessionId: sessionData ? sessionData._id : null,
       sessionTitle: sessionData ? sessionData.title : 'Unknown Session',
+      isArchived: Boolean(sessionData?.archivedAt),
       sessionPrice: Number.isFinite(Number(registration.sessionPrice))
         ? Number(registration.sessionPrice)
         : (sessionData && Number.isFinite(Number(sessionData.price)) ? Number(sessionData.price) : 0),

@@ -22,9 +22,12 @@ function loadModule(file, dependencies) {
 function fixture() {
   const records = new Map();
   const operations = [];
+  const futureOfflineLessons = new Set();
+  const pendingOfflineLessons = new Set();
   const token = {};
   let nextId = 1;
-  const state = { adminExists: true, instructorCount: 1, transactionError: null, initializationError: null };
+  const state = { adminExists: true, instructorCount: 1, transactionError: null, initializationError: null,
+    liveSessionId: null, pendingRegistrations: new Set() };
   class SessionModel {
     constructor(data) {
       this._id = String(nextId++).padStart(24, '0');
@@ -59,7 +62,9 @@ function fixture() {
         return this;
       }, async lean() {
         operations.push('read-timetable');
-        return [...records.values()].filter(row => row._id !== filter._id?.$ne).map(row => structuredClone(row));
+        return [...records.values()].filter(row => row._id !== filter._id?.$ne &&
+          (!Object.hasOwn(filter, 'archivedAt') || !row.archivedAt))
+          .map(row => structuredClone(row));
       } };
     }
   }
@@ -93,7 +98,23 @@ function fixture() {
   const service = loadModule('services/classSessionSchedule.js', {
     '../models/class_session': SessionModel,
     '../models/session_schedule_guard': Guard,
+    '../models/offline_lesson': { exists: filter => ({ async session(session) {
+      assert.equal(session, token);
+      operations.push('read-offline');
+      return (filter.$or ? pendingOfflineLessons : futureOfflineLessons).has(String(filter.classSessionId));
+    } }) },
+    '../models/live_class_state': { exists: filter => ({ async session(session) {
+      assert.equal(session, token);
+      operations.push('read-live');
+      return state.liveSessionId === filter.activeSessionId;
+    } }) },
+    '../models/class_registration': { exists: filter => ({ async session(session) {
+      assert.equal(session, token);
+      operations.push('read-pending');
+      return state.pendingRegistrations.has(String(filter.classSessionId));
+    } }) },
     '../utils/sessionConflicts': { checkSessionSchedule },
+    '../utils/sessionSchedule': scheduleUtils,
   });
   const dependencies = {
     'express-async-handler': asyncHandler,
@@ -126,7 +147,17 @@ function fixture() {
     );
     return response;
   }
-  return { records, operations, state, save };
+  async function archive(id) {
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = JSON.parse(JSON.stringify(payload)); return this; },
+    };
+    await controller.archiveClassSession({ params: { id }, session: { admin: { id: '111111111111111111111111' } } },
+      response, error => { throw error; });
+    return response;
+  }
+  return { records, operations, state, save, archive, futureOfflineLessons, pendingOfflineLessons };
 }
 
 test('save acquires the shared guard before reading and writing in the same transaction', async () => {
@@ -173,6 +204,20 @@ test('edit excludes itself and rolls back a conflicting change', async () => {
   assert.equal((await save({}, id)).statusCode, 409);
   assert.equal(records.get(id).schedule.startTime, '12:00');
   assert.equal(records.get(id).title, 'Later class');
+});
+
+test('upcoming offline lessons block timetable edits but not unrelated session details', async () => {
+  const { save, records, futureOfflineLessons } = fixture();
+  const created = await save();
+  const id = created.body.classSession._id;
+  futureOfflineLessons.add(id);
+  const blocked = await save({ scheduleStartTime: '10:00' }, id);
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(blocked.body.code, 'OFFLINE_LESSONS_SCHEDULED');
+  assert.equal(records.get(id).schedule.startTime, '09:00');
+  const renamed = await save({ title: 'Renamed class' }, id);
+  assert.equal(renamed.statusCode, 200);
+  assert.equal(records.get(id).title, 'Renamed class');
 });
 
 test('daily and overnight conflicts reach the backend rejection path', async () => {
@@ -235,4 +280,36 @@ test('a duplicate guard initialization is safe, but unexpected DB errors propaga
   assert.equal((await save()).statusCode, 201);
   state.initializationError = new Error('Database unavailable');
   await assert.rejects(save(), /Database unavailable/);
+});
+
+test('archiving preserves the session, frees its timetable slot and makes edits unavailable', async () => {
+  const { save, archive, records, operations } = fixture();
+  const created = await save();
+  const id = created.body.classSession._id;
+  operations.length = 0;
+  const archived = await archive(id);
+  assert.equal(archived.statusCode, 200);
+  assert.ok(archived.body.archivedAt);
+  assert.equal(records.get(id).archivedBy, '111111111111111111111111');
+  assert.deepEqual(operations, ['initialize', 'guard-write', 'read-current', 'read-live', 'read-pending', 'read-offline', 'save', 'commit', 'detach']);
+  assert.equal((await save({}, id)).body.code, 'SESSION_ARCHIVED');
+  assert.equal((await save({ title: 'Replacement' })).statusCode, 201);
+  assert.equal(records.size, 2);
+});
+
+test('archiving refuses live sessions, draft lessons and future releases without changing the session', async () => {
+  const { save, archive, records, state, pendingOfflineLessons } = fixture();
+  const id = (await save()).body.classSession._id;
+  state.liveSessionId = id;
+  assert.equal((await archive(id)).body.code, 'SESSION_LIVE');
+  state.liveSessionId = null;
+  state.pendingRegistrations.add(id);
+  assert.equal((await archive(id)).body.code, 'PENDING_REGISTRATIONS');
+  state.pendingRegistrations.delete(id);
+  pendingOfflineLessons.add(id);
+  assert.equal((await archive(id)).body.code, 'OFFLINE_LESSONS_PENDING');
+  assert.equal(records.get(id).archivedAt, undefined);
+  pendingOfflineLessons.delete(id);
+  assert.equal((await archive(id)).statusCode, 200);
+  assert.equal((await archive(id)).body.code, 'SESSION_ARCHIVED');
 });

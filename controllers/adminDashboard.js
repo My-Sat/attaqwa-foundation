@@ -10,7 +10,7 @@ const LiveClassState = require('../models/live_class_state');
 const LiveStreamSchedule = require('../models/live_stream_schedule');
 const Message = require('../models/messages');
 const sanitizeHtml = require('sanitize-html');
-const { saveClassSession, ScheduleSaveError } = require('../services/classSessionSchedule');
+const { saveClassSession, archiveClassSession, ScheduleSaveError } = require('../services/classSessionSchedule');
 const { listOptions, pageInfo, readPage } = require('../utils/adminPagination');
 const {
   normalizeWeekDays,
@@ -182,6 +182,7 @@ function buildClassSessionResponse(session, registrationCount, activeSessionId) 
   return {
     _id: session._id,
     title: session.title,
+    archivedAt: session.archivedAt || null,
     price: Number.isFinite(Number(session.price)) ? Number(session.price) : 0,
     accessDurationDays: Number.isFinite(Number(session.accessDurationDays)) ? Number(session.accessDurationDays) : 30,
     registrationAlertAdmin: session.registrationAlertAdminId
@@ -618,7 +619,8 @@ exports.deleteArticle = asyncHandler(async (req, res) => {
 
 exports.getClassSessions = asyncHandler(async (req, res) => {
   const options = listOptions(req.query);
-  const filter = options.regex ? { title: options.regex } : {};
+  const filter = { archivedAt: req.query.status === 'archived' ? { $ne: null } : null };
+  if (options.regex) filter.title = options.regex;
   const liveState = await LiveClassState.findOne({}, 'isLive activeSessionId');
   const activeSessionId = liveState && liveState.isLive && liveState.activeSessionId
     ? String(liveState.activeSessionId)
@@ -762,10 +764,23 @@ exports.getClassSessionUsers = asyncHandler(async (req, res) => {
 
 exports.deleteClassSession = asyncHandler(async (req, res) => {
   const { id } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ error: 'Invalid class session id.' });
   const classSession = await ClassSession.findById(id);
 
   if (!classSession) {
     return res.status(404).json({ error: 'Class session not found.' });
+  }
+  if (classSession.archivedAt) {
+    return res.status(409).json({ error: 'Archived sessions are retained for history and cannot be deleted.' });
+  }
+
+  const OfflineLesson = require('../models/offline_lesson');
+  const OfflineLessonArchive = require('../models/offline_lesson_archive');
+  if (await OfflineLesson.exists({ classSessionId: id }) || await OfflineLessonArchive.exists({ classSessionId: id })) {
+    return res.status(409).json({ error: 'This session has offline lessons or lesson history. Archive it instead of deleting it.' });
+  }
+  if (await Registration.exists({ classSessionId: id })) {
+    return res.status(409).json({ error: 'This session has registration history. Archive it instead of deleting it.' });
   }
 
   const liveState = await LiveClassState.findOne({});
@@ -773,12 +788,22 @@ exports.deleteClassSession = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Cannot delete an active live session. End class first.' });
   }
 
-  await Promise.all([
-    Registration.deleteMany({ classSessionId: id }),
-    ClassSession.findByIdAndDelete(id),
-  ]);
+  await ClassSession.findByIdAndDelete(id);
 
   return res.json({ success: true });
+});
+
+exports.archiveClassSession = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ error: 'Invalid class session id.' });
+  let archived;
+  try {
+    archived = await archiveClassSession(id, req.session.admin.id);
+  } catch (error) {
+    if (error instanceof ScheduleSaveError) return res.status(error.status).json(error.payload);
+    throw error;
+  }
+  return res.json({ success: true, archivedAt: archived.archivedAt });
 });
 
 exports.getLiveClassStatus = asyncHandler(async (req, res) => {
@@ -815,6 +840,9 @@ exports.startLiveClass = asyncHandler(async (req, res) => {
   const selectedSession = await ClassSession.findById(sessionId);
   if (!selectedSession) {
     return res.status(404).json({ error: 'Class session not found.' });
+  }
+  if (selectedSession.archivedAt) {
+    return res.status(409).json({ error: 'This session is archived and cannot start a live class.' });
   }
 
   const adminName = req.session?.admin?.username || 'Admin';

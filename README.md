@@ -199,6 +199,18 @@ Run these commands from the project folder containing the updates you want to
 test. Use a development MongoDB database: normal startup also starts configured
 reminder workers, which can send notifications to registered users.
 
+If your network reports `queryTxt ETIMEOUT` for an Atlas `mongodb+srv://` URI,
+get the **standard (non-SRV)** `mongodb://` connection string from Atlas's
+**Connect > Drivers** dialog and put it in the local `.env` file as `MONGODB_URI`.
+That format lists the Atlas hosts and uses TLS without requiring a DNS TXT
+lookup. Keep credentials out of terminal commands and Git. The web server now
+waits for MongoDB and its session store before accepting requests.
+
+For local development against a shared database, set both
+`ACCESS_EXPIRY_REMINDERS_IN_WEB=false` and `SESSION_REMINDERS_IN_WEB=false` in
+`.env` to avoid sending reminder messages from your laptop. Production behavior
+is unchanged unless these variables are set in its environment.
+
 ## Architecture
 
 The application follows an MVC-style structure:

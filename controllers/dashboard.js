@@ -27,7 +27,7 @@ exports.getBadges = asyncHandler(async (req, res) => {
 
 exports.getOverview = asyncHandler(async (req, res) => {
   const [sessions, draftArticles, liveClass, liveVideo] = await Promise.all([
-    ClassSession.find().select('title schedule instructorIds').populate('instructorIds', 'username').lean(),
+    ClassSession.find({ archivedAt: null }).select('title schedule instructorIds').populate('instructorIds', 'username').lean(),
     Article.countDocuments({ status: 'draft' }),
     LiveClassState.findOne({}).populate('activeSessionId', 'title').lean(),
     LiveStreamSchedule.findOne({}).select('startsAt note').lean(),

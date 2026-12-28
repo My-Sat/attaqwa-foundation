@@ -27,7 +27,7 @@ const messageSchema = new Schema({
   },
   linkType: {
     type: String,
-    enum: ['inbox', 'community-comment'],
+    enum: ['inbox', 'community-comment', 'offline-lesson'],
     default: 'inbox',
   },
   linkPostId: {
@@ -38,6 +38,11 @@ const messageSchema = new Schema({
   linkCommentId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'PostComment',
+    default: null,
+  },
+  linkSessionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'ClassSession',
     default: null,
   },
   isRead: {

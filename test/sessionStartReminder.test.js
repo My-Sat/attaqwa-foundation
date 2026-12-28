@@ -44,6 +44,7 @@ function fixture() {
   const sends = [];
   const logs = [];
   const control = { smsError: null, inboxFails: false, resultWriteFails: false, beforeSend: null };
+  const offlineStarts = new Set();
   const apply = (row, update) => {
     Object.assign(row, update.$set);
     for (const [key, value] of Object.entries(update.$inc || {})) row[key] = (row[key] || 0) + value;
@@ -77,7 +78,9 @@ function fixture() {
     find(filter) { return query(() => [...jobs.values()].filter(row => matches(row, filter))); },
   };
   const process = createSessionReminderProcessor({
-    ClassSession: { find: () => query(() => [...sessions.values()]), findById: id => query(() => sessions.get(id)) },
+    ClassSession: { find: filter => query(() => [...sessions.values()].filter(row =>
+      !Object.hasOwn(filter, 'archivedAt') || !row.archivedAt)),
+      findById: id => query(() => sessions.get(id)) },
     Registration: {
       find: filter => query(() => registrations.filter(row => matches(row, filter))),
       exists: async filter => registrations.some(row => matches(row, filter)),
@@ -85,6 +88,7 @@ function fixture() {
     User: { findById: id => query(() => users.get(id)) },
     Admin: { findById: id => query(() => admins.get(id)) },
     SessionReminder: reminders,
+    OfflineLesson: { exists: async filter => offlineStarts.has(`${filter.classSessionId}:${filter.startsAt.toISOString()}`) },
     Message: { async updateOne(filter, update) {
       const id = String(filter._id);
       if (!messages.has(id)) messages.set(id, update.$setOnInsert);
@@ -100,8 +104,16 @@ function fixture() {
       return { messageId: `hubtel-${sends.length}` };
     },
   });
-  return { process, sessions, registrations, users, admins, jobs, messages, sends, control, logs, setNow: value => { now = value; } };
+  return { process, sessions, registrations, users, admins, jobs, messages, sends, control, logs, offlineStarts, setNow: value => { now = value; } };
 }
+
+test('published offline occurrence suppresses live-class reminders', async () => {
+  const fx = fixture();
+  fx.offlineStarts.add(`session:${date(9).toISOString()}`);
+  await fx.process();
+  assert.equal(fx.jobs.size, 0);
+  assert.equal(fx.sends.length, 0);
+});
 
 test('reminder window includes exactly one hour, excludes early and already-started sessions', () => {
   assert.equal(isDue(session(), date(7, 59)), null);
@@ -295,16 +307,25 @@ test('revoked access and removed instructors cancel pending retries', async () =
   assert.ok([...f.jobs.values()].every(job => job.smsStatus === 'skipped'));
 });
 
-for (const kind of ['deleted', 'rescheduled']) test(`${kind} sessions cancel pending retries`, async () => {
+for (const kind of ['deleted', 'rescheduled', 'archived']) test(`${kind} sessions cancel pending retries`, async () => {
   const f = fixture();
   f.control.smsError = Object.assign(new Error('retry'), { retryable: true });
   await f.process();
   if (kind === 'deleted') f.sessions.clear();
+  else if (kind === 'archived') f.sessions.get('session').archivedAt = new Date();
   else f.sessions.get('session').schedule.startTime = '15:00';
   f.setNow(date(8, 3));
   await f.process();
   assert.equal(f.sends.length, 2);
   assert.ok([...f.jobs.values()].every(job => job.smsStatus === 'skipped'));
+});
+
+test('archived sessions do not enqueue new reminders', async () => {
+  const f = fixture();
+  f.sessions.get('session').archivedAt = new Date();
+  await f.process();
+  assert.equal(f.jobs.size, 0);
+  assert.equal(f.sends.length, 0);
 });
 
 test('downtime catch-up uses the actual remaining time and never sends after class start', async () => {

@@ -147,6 +147,10 @@ exports.openUserMessage = asyncHandler(async (req, res) => {
     return res.redirect(`/?focusPost=${focusPost}${focusComment}#communityPosts`);
   }
 
+  if (message.linkType === 'offline-lesson' && message.linkSessionId) {
+    return res.redirect(`/class_materials/${encodeURIComponent(String(message.linkSessionId))}`);
+  }
+
   return res.redirect('/user_messages');
 });
 

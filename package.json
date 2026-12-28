@@ -3,16 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js test/sessionScheduleService.test.js test/sessionSubscribers.test.js test/sessionStartReminder.test.js test/hubtelReminder.test.js test/messageRecipients.test.js test/dashboard.test.js test/startup.test.js",
+    "test": "node --test test/offlineLessons.test.js test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js test/sessionScheduleService.test.js test/sessionSubscribers.test.js test/sessionStartReminder.test.js test/hubtelReminder.test.js test/messageRecipients.test.js test/dashboard.test.js test/startup.test.js",
     "test:unit": "node --test test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js",
     "test:integration": "node --test test/classSessionSchedule.integration.test.js",
     "reminders:sessions": "node ./bin/session-reminders.js",
+    "reminders:offline": "node ./bin/offline-lesson-notifications.js",
     "start": "node ./bin/www",
     "dev": "nodemon ./bin/www",
     "devstart": "npm run dev",
     "serverstart": "npm run dev"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@ckeditor/ckeditor5-build-balloon": "^44.1.0",
     "@ckeditor/ckeditor5-build-classic": "^44.1.0",
     "axios": "^1.7.9",

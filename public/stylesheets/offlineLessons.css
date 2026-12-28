@@ -1,0 +1,69 @@
+:root { --offline-ink: #17382e; --offline-accent: #187354; --offline-soft: #edf7f1; }
+[hidden] { display: none !important; }
+.offline-shell, .offline-student-shell { max-width: 1080px; margin: 0 auto; }
+.offline-shell { padding: 1rem 0 3rem; }
+.offline-intro, .offline-card, .offline-student-lesson, .offline-empty { background: #fff; border: 1px solid #d9e7dc; border-radius: 18px; box-shadow: 0 8px 24px rgba(23,56,46,.06); }
+.offline-intro { padding: 1.5rem; margin-bottom: 1.5rem; background: linear-gradient(120deg,#eef7ee,#fff); }
+.offline-intro h2, .offline-student-header h1 { color: var(--offline-ink); font-weight: 750; }
+.offline-intro p, .offline-student-header p { max-width: 62ch; }
+.offline-card { padding: 1.5rem; margin-bottom: 1rem; }
+.offline-card h3 { font-size: 1.2rem; color: var(--offline-ink); }
+.offline-card h4 { font-size: 1.08rem; color: var(--offline-ink); }
+.offline-lesson { padding: 0; overflow: hidden; }
+.offline-lesson-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; cursor: pointer; list-style: none; }
+.offline-lesson-summary::-webkit-details-marker { display: none; }
+.offline-lesson-summary::marker { content: ''; }
+.offline-lesson-summary:hover, .offline-lesson-details[open] > .offline-lesson-summary { background: #f3f9f4; }
+.offline-lesson-summary:focus-visible { outline: 3px solid var(--offline-accent); outline-offset: -4px; }
+.offline-summary-main, .offline-summary-end { display: flex; align-items: center; gap: .7rem; }
+.offline-summary-main { flex-wrap: wrap; }
+.offline-summary-title { color: var(--offline-ink); font-size: 1.05rem; }
+.offline-summary-subtitle { color: #557365; font-size: .88rem; }
+.offline-summary-end { flex-shrink: 0; }
+.offline-summary-action { color: var(--offline-accent); font-size: .85rem; font-weight: 700; }
+.offline-lesson-body { padding: 1.4rem 1.5rem 1.6rem; border-top: 1px solid #d9e7dc; }
+.offline-section-title { font-size: 1rem; color: var(--offline-ink); margin: 0 0 .7rem; }
+.offline-workflow { margin-top: 1rem; padding: 1.25rem; background: #f5faf5; border: 1px solid #dcebdc; border-radius: 12px; }
+.offline-workflow-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--offline-ink); font-weight: 750; cursor: pointer; list-style: none; }
+.offline-workflow-summary::-webkit-details-marker { display: none; }
+.offline-workflow-summary::marker { content: ''; }
+.offline-workflow-summary::after { content: '+'; color: var(--offline-accent); font-size: 1.3rem; line-height: 1; }
+.offline-workflow[open] > .offline-workflow-summary::after { content: '-'; }
+.offline-workflow-summary:focus-visible { outline: 3px solid var(--offline-accent); outline-offset: 4px; }
+.offline-workflow-body { padding-top: 1rem; }
+.offline-form-step + .offline-form-step { margin-top: 1rem; }
+.offline-publish-step { margin-top: 1.25rem; padding: 1.2rem; border: 1px solid #cce3d2; border-radius: 12px; background: #eff8f0; }
+.offline-publish-step p { color: #496759; }
+.offline-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 1rem; }
+.offline-material-list { margin: 1rem 0; padding: .8rem 1rem .8rem 2rem; background: var(--offline-soft); border-radius: 10px; }
+.offline-material-list li { padding: .2rem 0; }
+.offline-material-row .bi { margin-right: .4rem; }
+.offline-material-row[data-material-status='processing'] .offline-material-state,
+.offline-material-row[data-material-status='uploading'] .offline-material-state { color: #865700; font-weight: 700; }
+.offline-material-row[data-material-status='failed'] .offline-material-state { color: #a42828; font-weight: 700; }
+.offline-material-row[data-material-status='ready'] .offline-material-state { color: var(--offline-accent); font-weight: 700; }
+.offline-correction-note { padding: .8rem 1rem; border-radius: 10px; background: #fff5dd; color: #5c440b; }
+.offline-archive-action { margin-top: 1.25rem; padding: 1rem; border-top: 1px solid #d9e7dc; color: #52665b; }
+.offline-archive-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; cursor: pointer; color: var(--offline-ink); }
+.offline-archive-body { border-top: 1px solid #d9e7dc; margin-top: 1rem; padding-top: 1rem; }
+.offline-student-shell { padding: 2rem 1rem 4rem; }
+.offline-back { color: var(--offline-accent); text-decoration: none; font-weight: 650; }
+.offline-student-header { padding: 2.2rem 0 1rem; }
+.offline-eyebrow { color: var(--offline-accent); font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.offline-student-lesson { margin: 1.5rem 0; overflow: hidden; }
+.offline-lesson-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 1.5rem; background: linear-gradient(110deg,#e9f5ed,#f9fbf6); }
+.offline-lesson-heading h2 { color: var(--offline-ink); font-size: 1.3rem; margin: .25rem 0; }
+.offline-lesson-heading p { margin: 0; }
+.offline-count { color: var(--offline-ink); font-weight: 650; white-space: nowrap; }
+.offline-student-material { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1rem; padding: 1rem 1.5rem; border-top: 1px solid #e3ebe4; }
+.offline-material-meta { display: flex; align-items: center; gap: .85rem; }
+.offline-material-meta i { color: var(--offline-accent); font-size: 1.7rem; }
+.offline-material-meta h3 { font-size: 1rem; margin: 0; }
+.offline-progress-label { color: #547164; font-size: .85rem; }
+.offline-material-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.offline-player { grid-column: 1 / -1; }
+.offline-player iframe, .offline-player audio { width: 100%; border: 0; }
+.offline-player iframe { aspect-ratio: 16 / 9; max-height: 540px; background: #102219; border-radius: 10px; }
+.offline-empty { padding: 3rem 1.5rem; text-align: center; }
+.offline-empty i { color: var(--offline-accent); font-size: 2rem; }
+@media (max-width: 660px) { .offline-student-material { grid-template-columns: 1fr; } .offline-material-actions { justify-content: flex-start; } .offline-lesson-summary { align-items: flex-start; flex-direction: column; } .offline-summary-end { width: 100%; justify-content: space-between; } }

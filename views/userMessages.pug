@@ -19,6 +19,9 @@ block content
                 else
                   h5.card-title.text-muted.text-center Question: #{message.question}
                 p.card-text.text-dark.text-center Details: #{message.answer}
+                if message.linkType === 'offline-lesson' && message.linkSessionId
+                  p.text-center
+                    a.btn.btn-sm.btn-outline-success(href=`/class_materials/${message.linkSessionId}`) View lesson
                 p.text-end
                   small.text-muted Received: #{new Date(message.createdAt).toLocaleString()}
         else

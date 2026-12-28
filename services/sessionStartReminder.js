@@ -5,6 +5,7 @@ const User = require('../models/users');
 const Admin = require('../models/admin');
 const Message = require('../models/messages');
 const SessionReminder = require('../models/session_reminder');
+const OfflineLesson = require('../models/offline_lesson');
 const { getNextSessionStart, getNormalizedSchedule } = require('../utils/sessionSchedule');
 const { sendHubtelReminderSMS } = require('../utils/hubtelSms');
 
@@ -47,6 +48,7 @@ function createSessionReminderProcessor(dependencies = {}) {
   const Admins = dependencies.Admin || Admin;
   const Messages = dependencies.Message || Message;
   const Reminders = dependencies.SessionReminder || SessionReminder;
+  const Lessons = dependencies.OfflineLesson || OfflineLesson;
   const sendSMS = dependencies.sendSMS || sendHubtelReminderSMS;
   const clock = dependencies.now || (() => new Date());
   const logger = dependencies.logger || console;
@@ -67,9 +69,10 @@ function createSessionReminderProcessor(dependencies = {}) {
   }
 
   async function discover() {
-    for await (const session of Sessions.find({}).select('title schedule instructorIds').lean().cursor()) {
+    for await (const session of Sessions.find({ archivedAt: null }).select('title schedule instructorIds').lean().cursor()) {
       const startsAt = isDue(session, clock());
       if (!startsAt) continue;
+      if (await Lessons.exists({ classSessionId: session._id, startsAt, status: 'published' })) continue;
       for (const adminId of session.instructorIds || []) await enqueue(session, startsAt, 'admin', adminId);
       for await (const registration of Registrations.find({
         classSessionId: session._id, approved: true, accessExpiresAt: { $gt: startsAt },
@@ -84,7 +87,8 @@ function createSessionReminderProcessor(dependencies = {}) {
     if (job.startsAt <= now) return null;
     const session = await Sessions.findById(job.classSessionId).lean();
     const next = isDue(session, now);
-    if (!next || next.getTime() !== job.startsAt.getTime()) return null;
+    if (session?.archivedAt || !next || next.getTime() !== job.startsAt.getTime()) return null;
+    if (await Lessons.exists({ classSessionId: job.classSessionId, startsAt: job.startsAt, status: 'published' })) return null;
     let account;
     if (job.recipientRole === 'admin') {
       if (!(session.instructorIds || []).some(id => String(id) === String(job.recipientId))) return null;

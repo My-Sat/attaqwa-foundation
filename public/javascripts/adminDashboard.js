@@ -702,7 +702,7 @@
           (session) => `
             <li class="admin-item">
               <div>
-                <p class="admin-item-title">${escapeHtml(session.title)}</p>
+                <p class="admin-item-title">${escapeHtml(session.title)} ${session.archivedAt ? '<span class="badge text-bg-secondary">Archived</span>' : ''}</p>
                 <small class="text-muted">${session.registrationCount} registration(s) | ${escapeHtml(formatMoney(session.price))}</small>
                 <small class="d-block text-muted">Access: ${escapeHtml(String(session.accessDurationDays || 30))} day(s)</small>
                 <small class="d-block text-muted">Approval alert admin: ${escapeHtml(session.registrationAlertAdmin && session.registrationAlertAdmin.username ? session.registrationAlertAdmin.username : 'Not set')}</small>
@@ -710,6 +710,7 @@
                 <small class="d-block text-muted">${escapeHtml(session.scheduleSummary || 'Schedule not configured')}</small>
                 <small class="d-block text-muted">Duration: ${escapeHtml(String(session.schedule && session.schedule.durationMinutes ? session.schedule.durationMinutes : 60))} min</small>
                 ${session.isLiveActive ? '<small class="d-block text-success fw-bold">Live now</small>' : ''}
+                ${session.archivedAt ? `<small class="d-block text-muted">Archived ${escapeHtml(formatDateTime(session.archivedAt))}. Registration and live classes are closed; existing materials remain available to active subscribers.</small>` : ''}
               </div>
               <div class="dropdown">
                 <button
@@ -722,27 +723,29 @@
                   <i class="bi bi-three-dots-vertical"></i>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
-                  <li>
+                  ${session.archivedAt ? '' : `<li>
                     <button class="dropdown-item ${session.isLiveActive ? 'text-success' : ''}" data-action="start-class-session" data-id="${session._id}" ${(isAnyLive || session.isLiveActive) ? 'disabled' : ''}>
                       ${session.isLiveActive ? 'Active' : 'Start'}
                     </button>
-                  </li>
+                  </li>`}
                   <li>
                     <button class="dropdown-item" data-action="view-class-session" data-id="${session._id}">
                       View
                     </button>
                   </li>
-                  <li>
+                  <li><a class="dropdown-item" href="/dashboard/sessions/${encodeURIComponent(session._id)}/offline">Offline materials</a></li>
+                  ${session.archivedAt ? '' : `<li>
                     <button class="dropdown-item" data-action="edit-class-session" data-id="${session._id}">
                       Edit
                     </button>
                   </li>
                   <li><hr class="dropdown-divider"></li>
+                  <li><button class="dropdown-item" data-action="archive-class-session" data-id="${session._id}">Archive</button></li>
                   <li>
                     <button class="dropdown-item text-danger" data-action="delete-class-session" data-id="${session._id}">
                       Delete
                     </button>
-                  </li>
+                  </li>`}
                 </ul>
               </div>
             </li>
@@ -1591,13 +1594,29 @@
         return;
       }
 
+      const archiveButton = event.target.closest('[data-action="archive-class-session"]');
+      if (archiveButton) {
+        const { id } = archiveButton.dataset;
+        if (!id || !(await confirmDelete('Archive this session? New registrations and classes will stop. Existing subscribers keep access to released materials until their access expires.', {
+          confirmTitle: 'Archive Session', confirmText: 'Archive', confirmVariant: 'warning',
+        }))) return;
+        try {
+          await request(`/api/admin/class-sessions/${id}/archive`, { method: 'POST' });
+          await refreshSection();
+          showFeedback(classFeedback, 'Session archived. It is available under Archived sessions.', 'success');
+        } catch (error) {
+          showFeedback(classFeedback, error.message, 'error');
+        }
+        return;
+      }
+
       const button = event.target.closest('[data-action="delete-class-session"]');
       if (!button) {
         return;
       }
 
       const { id } = button.dataset;
-      if (!id || !(await confirmDelete('Delete this class session and related registrations?'))) {
+      if (!id || !(await confirmDelete('Permanently delete this empty class session? Sessions with registrations or offline lessons must be archived instead.'))) {
         return;
       }
 

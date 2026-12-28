@@ -11,6 +11,7 @@ const flash = require('express-flash'); // Import express-flash
 const Message = require('./models/messages');
 const { startAccessExpiryReminderWorker } = require('./services/accessExpiryReminder');
 const { startSessionReminderWorker } = require('./services/sessionStartReminder');
+const { startOfflineLessonNotificationWorker } = require('./services/offlineLessonNotifications');
 const { getMessageRecipient } = require('./utils/messageRecipient');
 
 const attaqwaRouter = require("./routes/attaqwa_foundation");
@@ -18,17 +19,42 @@ const usersRouter = require('./routes/users');
 
 const app = express();
 
-// Set up mongoose connection
-mongoose.set("strictQuery", false);
-const mongoDB = process.env.MONGODB_URI || "your-mongo-uri-here";
+mongoose.set('strictQuery', false);
+const mongoDB = process.env.MONGODB_URI;
+let sessionMiddleware;
 
-mongoose.connect(mongoDB)
-  .then(() => {
+app.initialize = async () => {
+  if (!mongoDB) throw new Error('MONGODB_URI is required.');
+  try {
+    await mongoose.connect(mongoDB, { serverSelectionTimeoutMS: 15000 });
+
+    // Reuse the Mongoose client so the session store cannot start a second, failing connection.
+    const store = MongoStore.create({
+      client: mongoose.connection.getClient(),
+      collectionName: 'sessions',
+    });
+    await store.collectionP;
+    sessionMiddleware = session({
+      secret: process.env.SESSION_SECRET || 'your-default-secret',
+      resave: false,
+      saveUninitialized: false,
+      store,
+      cookie: {
+        secure: false,
+        httpOnly: true,
+        maxAge: 24 * 60 * 60 * 1000,
+      },
+    });
+
     console.log('MongoDB connected');
-    startAccessExpiryReminderWorker();
+    if (process.env.ACCESS_EXPIRY_REMINDERS_IN_WEB !== 'false') startAccessExpiryReminderWorker();
     if (process.env.SESSION_REMINDERS_IN_WEB !== 'false') startSessionReminderWorker();
-  })
-  .catch(err => console.error('MongoDB connection error:', err));
+    if (process.env.OFFLINE_LESSON_NOTIFICATIONS_IN_WEB !== 'false') startOfflineLessonNotificationWorker();
+  } catch (error) {
+    await mongoose.disconnect().catch(() => {});
+    throw error;
+  }
+};
 
 // View engine setup
 app.set('views', path.join(__dirname, 'views'));
@@ -41,21 +67,10 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use('/', express.static(path.join(__dirname, 'public')));
 
-// Session middleware with MongoDB store
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'your-default-secret',
-  resave: false,
-  saveUninitialized: false, // Only save sessions when modified
-  store: MongoStore.create({
-    mongoUrl: mongoDB,
-    collectionName: 'sessions',
-  }),
-  cookie: {
-    secure: false, // Set to `true` if using HTTPS
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000, // 1 day
-  },
-}));
+app.use((req, res, next) => {
+  if (!sessionMiddleware) return next(new Error('Database initialization is incomplete.'));
+  return sessionMiddleware(req, res, next);
+});
 
 // Initialize flash middleware
 app.use(flash());

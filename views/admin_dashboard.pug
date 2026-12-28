@@ -39,7 +39,7 @@ block dashboardContent
         .dashboard-inline-actions
           button#endLiveClassBtn.btn.btn-outline-danger(type="button" data-no-loading disabled) End Live Class
           button#joinLiveClassBtn.btn.admin-btn(type="button" data-no-loading disabled) Enter Live Class
-      +collectionControls('Search sessions')
+      +collectionControls('Search sessions', [['', 'Active sessions'], ['archived', 'Archived sessions']])
       p#classFeedback.admin-feedback.d-none(role="status")
       ul#classList.admin-item-list.dashboard-records(aria-label="Class sessions")
         li.text-muted Loading class sessions...

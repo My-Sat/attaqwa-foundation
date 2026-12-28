@@ -1,0 +1,136 @@
+extends admin_layout
+
+block dashboardActions
+  a.btn.btn-outline-secondary(href='/dashboard/sessions') Back to sessions
+
+block dashboardContent
+  .offline-shell
+    .offline-intro
+      p.offline-eyebrow Offline teaching
+      h2= session.title
+      if session.archivedAt
+        p This session is archived. Existing lessons are read-only; active subscribers can still open released materials until their access expires.
+      else
+        p Schedule materials for an upcoming class, or replace a completed class that was missed. Future lessons unlock at class time; missed-class replacements unlock when published.
+      small.text-muted Dates and times shown in Ghana time (GMT).
+    if !session.archivedAt
+      .offline-card
+        h3 Create offline lesson
+        form#offlineDraftForm(data-session-id=String(session._id))
+          .offline-grid
+            div
+              label.form-label(for='offlineStartsAt') Class occurrence
+              select#offlineStartsAt.form-select(name='startsAt' required)
+                option(value='') Choose a date
+                if past.length
+                  optgroup(label='Completed: Replace a missed class')
+                    each occurrence in past
+                      option(value=occurrence.value data-kind='replacement')= occurrence.label
+                if upcoming.length
+                  optgroup(label='Upcoming: Unlock at class start')
+                    each occurrence in upcoming
+                      option(value=occurrence.value data-kind='scheduled')= occurrence.label
+          p#offlineTimingHint.small.text-muted.mt-2.mb-0 Choose an occurrence to see when students can access its materials.
+          .form-check.mt-2#offlineMissedConfirmation(hidden)
+            input#offlineConfirmMissed.form-check-input(type='checkbox' name='confirmMissed')
+            label.form-check-label(for='offlineConfirmMissed') I confirm the live lesson was not delivered for this completed class date.
+          button.btn.admin-btn.mt-3(type='submit') Create draft
+    p#offlineFeedback.alert.d-none(role='status')
+    h3.mt-4.mb-3 Lessons
+    if lessons.length
+      - var firstDraft = lessons.find(item => item.status === 'draft' && typeof openDraftId !== 'undefined' && String(item._id) === openDraftId) || lessons.find(item => item.status === 'draft')
+      each lesson in lessons
+        - var readyCount = lesson.materials.filter(material => material.status === 'ready').length
+        - var canPublish = lesson.materials.length > 0 && readyCount === lesson.materials.length
+        - var hasPending = lesson.materials.some(material => ['uploading', 'processing'].includes(material.status))
+        article.offline-card.offline-lesson(id=`offline-lesson-${lesson._id}` data-lesson-id=String(lesson._id) data-session-id=String(session._id) data-starts-at=new Date(lesson.startsAt).toISOString() data-ends-at=new Date(new Date(lesson.startsAt).getTime() + durationMinutes * 60000).toISOString() data-correction=String(Boolean(lesson.replacesLessonId)))
+          details.offline-lesson-details(open=Boolean(firstDraft && String(firstDraft._id) === String(lesson._id)))
+            summary.offline-lesson-summary
+              span.offline-summary-main
+                strong.offline-summary-title= lesson.startsAtLabel
+                span.offline-summary-subtitle #{lesson.availabilityLabel} | #{lesson.materials.length} material(s)
+              span.offline-summary-end
+                span.badge(class=lesson.status === 'draft' ? 'text-bg-warning' : lesson.canCancel ? 'text-bg-info' : 'text-bg-success')= lesson.status === 'draft' ? lesson.replacesLessonId ? 'Correction draft' : 'Draft' : lesson.canCancel ? 'Scheduled' : 'Available'
+                span.offline-summary-action= lesson.status === 'draft' && !session.archivedAt ? 'Continue draft' : 'View details'
+            .offline-lesson-body
+              if lesson.replacesLessonId
+                p.offline-correction-note This draft replaces an archived version. The previous materials are no longer available to students. Upload corrected materials, then publish to notify them.
+              if lesson.materials.length
+                h4.offline-section-title Uploaded materials
+                ul.offline-material-list
+                  each material in lesson.materials
+                    li.offline-material-row(data-material-id=String(material._id) data-material-status=material.status data-material-kind=material.kind)
+                      i.bi(class=material.kind === 'video' ? 'bi-play-circle' : material.kind === 'audio' ? 'bi-music-note' : 'bi-file-earmark-pdf' aria-hidden='true')
+                      span.offline-material-title= material.title
+                      span.offline-material-separator= ' - '
+                      span.offline-material-state= material.status
+                      if !session.archivedAt && lesson.status === 'draft' && ['uploading', 'processing'].includes(material.status)
+                        button.btn.btn-sm.btn-outline-secondary.ms-2(type='button' data-finish-material=String(material._id)) Check upload
+                      if !session.archivedAt && lesson.status === 'draft'
+                        button.btn.btn-sm.btn-outline-danger.ms-2(type='button' data-remove-material=String(material._id)) Remove
+              if !session.archivedAt && lesson.status === 'draft'
+                if lesson.materials.length
+                  .offline-publish-step
+                    h4.offline-section-title= lesson.replacesLessonId ? '2. Publish correction' : '2. Publish lesson'
+                    p.mb-3(data-publish-help role='status' aria-live='polite')= canPublish ? `All ${readyCount} material(s) are ready. Publish now or add another material first.` : `Only ${readyCount} of ${lesson.materials.length} material(s) are ready. Check pending uploads or remove failed materials before publishing.`
+                    .d-flex.flex-wrap.gap-2
+                      button.btn.btn-outline-success(type='button' data-publish-lesson disabled=!canPublish)= lesson.replacesLessonId ? 'Publish correction' : 'Publish lesson'
+                      button.btn.btn-outline-secondary(type='button' data-check-lesson-materials hidden=!hasPending) Check material status
+                details.offline-workflow(open=!lesson.materials.length)
+                  summary.offline-workflow-summary= lesson.materials.length ? 'Add another material' : '1. Add a material'
+                  .offline-workflow-body
+                    p.text-muted.mb-3 Complete each field to reveal the next step.
+                    form.offlineUploadForm
+                      .offline-form-step
+                        label.form-label(for=`offlineTitle-${lesson._id}`) Material title
+                        input.form-control(id=`offlineTitle-${lesson._id}` name='title' maxlength='120' required placeholder='e.g. Lesson recording')
+                      .offline-form-step(data-type-step hidden)
+                        label.form-label(for=`offlineKind-${lesson._id}`) Type
+                        select.form-select(id=`offlineKind-${lesson._id}` name='kind' required disabled)
+                          option(value='') Choose a type
+                          option(value='video') Video
+                          option(value='audio') Audio
+                          option(value='pdf') PDF
+                      .offline-form-step(data-file-step hidden)
+                        label.form-label.offline-file-label(for=`offlineFile-${lesson._id}`) File
+                        input.form-control(id=`offlineFile-${lesson._id}` name='file' type='file' disabled aria-describedby=`offlineFileHelp-${lesson._id}`)
+                        small.offline-file-help.text-muted(id=`offlineFileHelp-${lesson._id}`) Choose a file from your device.
+                        p.offline-file-feedback.small.text-danger.d-none.mt-1.mb-0(role='alert')
+                      .offline-form-step(data-duration-step hidden)
+                        label.form-label(for=`offlineDuration-${lesson._id}`) Maximum video length (minutes)
+                        input.form-control(id=`offlineDuration-${lesson._id}` name='maxDurationMinutes' type='number' min='1' max='240' value=(session.schedule && session.schedule.durationMinutes ? Math.min(240, session.schedule.durationMinutes) : 60) disabled)
+                        small.text-muted Used only for videos. Stream reserves this capacity until processing completes.
+                      .offline-form-step(data-upload-step hidden)
+                        button.btn.admin-btn(type='submit' disabled) Upload material
+                      p.offline-upload-status.mt-2.mb-0.text-muted(role='status')
+                if !lesson.materials.length && !lesson.replacesLessonId
+                  button.btn.btn-sm.btn-outline-danger.mt-3(type='button' data-delete-draft) Delete empty draft
+              if !session.archivedAt && lesson.canCancel
+                button.btn.btn-outline-danger.mt-3(type='button' data-cancel-lesson) Cancel scheduled release
+              if !session.archivedAt && lesson.canArchive
+                .offline-archive-action
+                  p.mb-2 Need to correct this released lesson? Archiving removes its materials from the app. Previously issued temporary media links may remain valid until they expire. Student progress and the original record are retained; a new draft opens for this class date.
+                  button.btn.btn-outline-danger(type='button' data-archive-lesson) Archive and replace
+    else
+      p.text-muted No offline lessons yet.
+    if typeof archives !== 'undefined' && archives.length
+      h3.mt-4.mb-3 Archived versions
+      p.text-muted.mb-3 Archived materials are retained for history but cannot be opened by students.
+      each archive in archives
+        details.offline-card.offline-archived-lesson
+          summary.offline-archive-summary
+            strong= archive.startsAtLabel
+            span Version #{archive.revision} | Archived #{archive.archivedAtLabel}
+          .offline-archive-body
+            p.small.text-muted Archived by #{archive.archivedByName || 'Unknown admin'}
+            p.mb-2 Replaced by a correction draft or later published version. Original materials:
+            ul.mb-0
+              each material in archive.original.materials
+                li= material.title
+
+block styles
+  link(rel='stylesheet' href='/stylesheets/dashboard.css')
+  link(rel='stylesheet' href='/stylesheets/offlineLessons.css')
+
+block dashboardScripts
+  script(src='/javascripts/adminOfflineLessons.js')

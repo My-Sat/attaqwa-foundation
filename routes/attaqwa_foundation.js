@@ -16,9 +16,11 @@ const adminDashboardController = require('../controllers/adminDashboard');
 const dashboardController = require('../controllers/dashboard');
 const postController = require('../controllers/post');
 const seoController = require('../controllers/seo');
+const offlineLessons = require('../controllers/offlineLessons');
 const isAuthenticated = require("../middleware/userSessionAuth");
 const isAdmin = require("../middleware/adminSessionAuth");
 const isAnySessionAuthenticated = require('../middleware/anySessionAuth');
+const sameOrigin = require('../middleware/sameOrigin');
 const express = require("express");
 const router = express.Router();
 
@@ -55,6 +57,9 @@ router.get('/register', isAuthenticated, sessionController.getClassSessionRegist
 // Handle form submission
 router.post('/register', isAuthenticated, sessionController.postClassSessionRegistration);
 router.get('/my_class_sessions', isAuthenticated, sessionController.getMyClassSessions);
+router.get('/class_materials/:sessionId', isAuthenticated, offlineLessons.studentPage);
+router.post('/api/class-materials/:sessionId/lessons/:lessonId/materials/:materialId/access', isAuthenticated, sameOrigin, offlineLessons.accessMaterial);
+router.put('/api/class-materials/:sessionId/lessons/:lessonId/materials/:materialId/progress', isAuthenticated, sameOrigin, offlineLessons.saveProgress);
 
 // Display pending registrations
 router.get('/registrations/pending', isAdmin, (req, res) => res.redirect('/dashboard/registrations'));
@@ -151,6 +156,15 @@ router.post('/admin/settings/password', isAdmin, adminAccount.postPasswordSettin
 router.get('/dashboard', isAdmin, dashboardController.getPage);
 router.get('/dashboard/registrations', isAdmin, sessionController.getPendingRegistrations);
 router.post('/dashboard/registrations', isAdmin, sessionController.postPendingRegistrations);
+router.get('/dashboard/sessions/:sessionId/offline', isAdmin, offlineLessons.instructorPage);
+router.post('/api/admin/sessions/:sessionId/offline', isAdmin, sameOrigin, offlineLessons.createDraft);
+router.delete('/api/admin/sessions/:sessionId/offline/:lessonId', isAdmin, sameOrigin, offlineLessons.deleteDraft);
+router.post('/api/admin/sessions/:sessionId/offline/:lessonId/materials', isAdmin, sameOrigin, offlineLessons.beginUpload);
+router.post('/api/admin/sessions/:sessionId/offline/:lessonId/materials/:materialId/finish', isAdmin, sameOrigin, offlineLessons.finishUpload);
+router.delete('/api/admin/sessions/:sessionId/offline/:lessonId/materials/:materialId', isAdmin, sameOrigin, offlineLessons.removeMaterial);
+router.post('/api/admin/sessions/:sessionId/offline/:lessonId/publish', isAdmin, sameOrigin, offlineLessons.publish);
+router.post('/api/admin/sessions/:sessionId/offline/:lessonId/cancel', isAdmin, sameOrigin, offlineLessons.cancelScheduled);
+router.post('/api/admin/sessions/:sessionId/offline/:lessonId/archive-and-replace', isAdmin, sameOrigin, offlineLessons.archiveAndReplace);
 router.get('/dashboard/:section', isAdmin, dashboardController.getPage);
 router.get('/api/admin/dashboard/badges', isAdmin, dashboardController.getBadges);
 router.get('/api/admin/dashboard/overview', isAdmin, dashboardController.getOverview);
@@ -175,6 +189,7 @@ router.get('/api/admin/class-sessions', isAdmin, adminDashboardController.getCla
 router.post('/api/admin/class-sessions', isAdmin, adminDashboardController.createClassSession);
 router.get('/api/admin/class-sessions/:id/users', isAdmin, adminDashboardController.getClassSessionUsers);
 router.put('/api/admin/class-sessions/:id', isAdmin, adminDashboardController.updateClassSession);
+router.post('/api/admin/class-sessions/:id/archive', isAdmin, sameOrigin, adminDashboardController.archiveClassSession);
 router.delete('/api/admin/class-sessions/:id', isAdmin, adminDashboardController.deleteClassSession);
 router.get('/api/admin/live-class/status', isAdmin, adminDashboardController.getLiveClassStatus);
 router.post('/api/admin/live-class/start', isAdmin, adminDashboardController.startLiveClass);
