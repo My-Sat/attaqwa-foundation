@@ -14,7 +14,7 @@ const sessionId = '222222222222222222222222';
 const userId = '111111111111111111111111';
 const meetingId = '497f6eca-6276-4993-bfeb-53cbbbba6f08';
 const envKeys = [
-  'LIVE_CLASS_PROVIDER', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_REALTIMEKIT_APP_ID',
+  'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_REALTIMEKIT_APP_ID',
   'CLOUDFLARE_REALTIMEKIT_API_TOKEN', 'CLOUDFLARE_REALTIMEKIT_ADMIN_PRESET',
   'CLOUDFLARE_REALTIMEKIT_STUDENT_PRESET',
 ];
@@ -22,7 +22,6 @@ const envKeys = [
 function configure(t) {
   const old = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   Object.assign(process.env, {
-    LIVE_CLASS_PROVIDER: 'realtimekit',
     CLOUDFLARE_ACCOUNT_ID: 'account-id',
     CLOUDFLARE_REALTIMEKIT_APP_ID: 'app-id',
     CLOUDFLARE_REALTIMEKIT_API_TOKEN: 'private-api-token',
@@ -127,7 +126,7 @@ test('shared live-class status accepts either signed-in role', () => {
 
 test('students without an active registration do not receive a join token', async t => {
   configure(t);
-  const state = { isLive: true, activeSessionId: { _id: sessionId, title: 'Quran' }, meetingId, provider: 'realtimekit' };
+  const state = { isLive: true, activeSessionId: { _id: sessionId, title: 'Quran' }, meetingId };
   stub(t, LiveClassState, 'findOne', () => ({ populate: async () => state }));
   stub(t, Registration, 'findOne', () => ({ populate() { return this; }, sort: async () => null }));
   stub(t, global, 'fetch', async () => { throw new Error('Cloudflare should not be called'); });
@@ -138,7 +137,7 @@ test('students without an active registration do not receive a join token', asyn
 
 test('approved students get a token and the join page is not cached', async t => {
   configure(t);
-  const state = { isLive: true, activeSessionId: { _id: sessionId, title: 'Quran' }, meetingId, provider: 'realtimekit' };
+  const state = { isLive: true, activeSessionId: { _id: sessionId, title: 'Quran' }, meetingId };
   stub(t, LiveClassState, 'findOne', () => ({ populate: async () => state }));
   stub(t, Registration, 'findOne', () => ({ populate() { return this; }, sort: async () => ({
     classSessionId: state.activeSessionId, accessExpiresAt: new Date(Date.now() + 600000),
@@ -153,10 +152,16 @@ test('approved students get a token and the join page is not cached', async t =>
   assert.equal(seo.robots, 'noindex,nofollow');
 });
 
-test('admin start creates a RealtimeKit meeting and end makes it inactive before clearing state', async t => {
+test('admin start always creates a RealtimeKit meeting and end makes it inactive before clearing state', async t => {
   configure(t);
+  const oldProvider = process.env.LIVE_CLASS_PROVIDER;
+  process.env.LIVE_CLASS_PROVIDER = 'jitsi';
+  t.after(() => {
+    if (oldProvider === undefined) delete process.env.LIVE_CLASS_PROVIDER;
+    else process.env.LIVE_CLASS_PROVIDER = oldProvider;
+  });
   const classSession = { _id: sessionId, title: 'Quran', archivedAt: null };
-  const state = { _id: '333333333333333333333333', isLive: false, provider: 'jitsi', activeSessionId: null };
+  const state = { _id: '333333333333333333333333', isLive: false, activeSessionId: null };
   stub(t, ClassSession, 'findById', async () => classSession);
   stub(t, LiveClassState, 'findOne', async () => state);
   let updateCount = 0;
@@ -175,7 +180,6 @@ test('admin start creates a RealtimeKit meeting and end makes it inactive before
   await adminController.startLiveClass(req, startRes, error => { throw error; });
   assert.equal(startRes.body.success, true);
   assert.equal(updateCount, 2);
-  assert.equal(state.provider, 'realtimekit');
   assert.equal(state.meetingId, meetingId);
   state.save = async () => state;
   const endRes = response();
@@ -190,7 +194,7 @@ test('failed Cloudflare end keeps the class live so an admin can retry', async t
   configure(t);
   const state = {
     _id: '333333333333333333333333', isLive: true,
-    activeSessionId: sessionId, provider: 'realtimekit', meetingId,
+    activeSessionId: sessionId, meetingId,
     save: async () => { throw new Error('Class state must not be saved'); },
   };
   stub(t, LiveClassState, 'findOne', async () => state);
@@ -214,18 +218,38 @@ test('a simultaneous class start is rejected before creating a second meeting', 
   assert.match(res.body.error, /already starting/);
 });
 
-test('Pug renders RealtimeKit without loading Jitsi and keeps Jitsi for existing classes', () => {
+test('active class without a meeting ID cannot issue a token but can be cleared by admin', async t => {
+  configure(t);
+  const state = {
+    _id: '333333333333333333333333', isLive: true,
+    activeSessionId: { _id: sessionId, title: 'Quran' }, meetingId: '',
+    save: async () => state,
+  };
+  stub(t, LiveClassState, 'findOne', () => ({ populate: async () => state }));
+  stub(t, Registration, 'findOne', () => ({ populate() { return this; }, sort: async () => ({
+    classSessionId: state.activeSessionId, accessExpiresAt: new Date(Date.now() + 600000),
+  }) }));
+  stub(t, global, 'fetch', async () => { throw new Error('Cloudflare should not be called'); });
+  const studentRes = response();
+  await liveClassController.getLiveClass({ session: { user: { id: userId } } }, studentRes, error => { throw error; });
+  assert.equal(studentRes.code, 503);
+  assert.equal(studentRes.view, undefined);
+  LiveClassState.findOne = async () => state;
+  const adminRes = response();
+  await adminController.endLiveClass({}, adminRes, error => { throw error; });
+  assert.equal(adminRes.body.success, true);
+  assert.equal(state.isLive, false);
+});
+
+test('Pug renders only RealtimeKit with the flex video stage', () => {
   const locals = {
-    classSession: { title: 'Quran' }, roomName: 'legacy-room', meetingId,
+    classSession: { title: 'Quran' }, meetingId,
     participantToken: 'join-token', liveStartedAt: null, accessExpiresAt: null,
     attendeeName: 'Student', isAdminViewer: false, isLoggedIn: false,
   };
-  const realtimeHtml = pug.renderFile('views/live_class.pug', { ...locals, provider: 'realtimekit' });
+  const realtimeHtml = pug.renderFile('views/live_class.pug', locals);
   assert.match(realtimeHtml, /rtk-meeting/);
   assert.match(realtimeHtml, /#realtimekitMeeting \{ display: flex; flex-direction: column;/);
   assert.match(realtimeHtml, /join-token/);
   assert.doesNotMatch(realtimeHtml, /8x8\.vc/);
-  const jitsiHtml = pug.renderFile('views/live_class.pug', { ...locals, provider: 'jitsi' });
-  assert.match(jitsiHtml, /8x8\.vc/);
-  assert.doesNotMatch(jitsiHtml, /join-token/);
 });

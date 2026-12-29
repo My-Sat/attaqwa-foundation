@@ -9,25 +9,22 @@ async function getCurrentLiveState() {
 }
 
 async function renderLiveClass(req, res, liveState, { classSession, accessExpiresAt, attendeeName, isAdminViewer }) {
-  const provider = liveState.provider || 'jitsi';
-  let participantToken = null;
-  if (provider === 'realtimekit') {
-    if (!liveState.meetingId) {
-      return res.status(503).send('This live class is unavailable. Please contact an administrator.');
+  if (!liveState.meetingId) {
+    return res.status(503).send('This live class is unavailable. Please contact an administrator.');
+  }
+  let participantToken;
+  try {
+    participantToken = await addParticipant(liveState.meetingId, {
+      customId: `${isAdminViewer ? 'admin' : 'user'}-${isAdminViewer ? req.session.admin.id : req.session.user.id}-${randomUUID()}`,
+      name: attendeeName,
+      isAdmin: isAdminViewer,
+      accessExpiresAt,
+    });
+  } catch (error) {
+    if (error instanceof RealtimeKitError) {
+      return res.status(error.status).send(error.message);
     }
-    try {
-      participantToken = await addParticipant(liveState.meetingId, {
-        customId: `${isAdminViewer ? 'admin' : 'user'}-${isAdminViewer ? req.session.admin.id : req.session.user.id}-${randomUUID()}`,
-        name: attendeeName,
-        isAdmin: isAdminViewer,
-        accessExpiresAt,
-      });
-    } catch (error) {
-      if (error instanceof RealtimeKitError) {
-        return res.status(error.status).send(error.message);
-      }
-      throw error;
-    }
+    throw error;
   }
 
   res.set('Cache-Control', 'no-store');
@@ -36,9 +33,7 @@ async function renderLiveClass(req, res, liveState, { classSession, accessExpire
     title: 'Live Class',
     classSession,
     accessExpiresAt,
-    roomName: liveState.roomName,
     meetingId: liveState.meetingId,
-    provider,
     participantToken,
     liveStartedAt: liveState.startedAt,
     attendeeName,
@@ -117,9 +112,7 @@ exports.getLiveClassStatus = asyncHandler(async (req, res) => {
   return res.json({
     isLive: true,
     activeSessionId: String(liveState.activeSessionId._id),
-    roomName: liveState.roomName,
     meetingId: liveState.meetingId || '',
-    provider: liveState.provider || 'jitsi',
     startedAt: liveState.startedAt || null,
   });
 });

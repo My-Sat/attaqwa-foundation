@@ -9,14 +9,6 @@ class RealtimeKitError extends Error {
   }
 }
 
-function getLiveClassProvider() {
-  const provider = (process.env.LIVE_CLASS_PROVIDER || 'jitsi').trim().toLowerCase();
-  if (!['jitsi', 'realtimekit'].includes(provider)) {
-    throw new RealtimeKitError('LIVE_CLASS_PROVIDER must be jitsi or realtimekit.', 503);
-  }
-  return provider;
-}
-
 function getConfig() {
   const required = [
     'CLOUDFLARE_ACCOUNT_ID',
@@ -103,7 +95,6 @@ async function deactivateMeeting(meetingId, fetchImpl) {
 
 module.exports = {
   RealtimeKitError,
-  getLiveClassProvider,
   createMeeting,
   addParticipant,
   deactivateMeeting,

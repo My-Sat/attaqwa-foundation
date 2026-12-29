@@ -67,7 +67,12 @@ async function browser(t, panel, handler, query = '') {
   };
   window.bootstrap = { Modal: { getOrCreateInstance: element => ({
     show() { element.classList.add('show'); element.dispatchEvent(new window.Event('show.bs.modal')); },
-    hide() { element.classList.remove('show'); element.dispatchEvent(new window.Event('hidden.bs.modal')); },
+    hide() {
+      element.dispatchEvent(new window.Event('hide.bs.modal'));
+      element.classList.remove('show');
+      element.setAttribute('aria-hidden', 'true');
+      element.dispatchEvent(new window.Event('hidden.bs.modal'));
+    },
   }) } };
   if (window.document.readyState !== 'complete') await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
   for (const file of ['dashboardShell', ...(panel === 'overview' ? ['dashboardOverview'] : ['dashboardCollection', 'sessionScheduleFeedback', 'adminDashboard'])]) {
@@ -209,6 +214,29 @@ test('session archive uses a confirmation and the archived filter is read-only',
   assert.ok(calls.some(call => call.url.searchParams.get('status') === 'archived'));
   feedback.querySelector('[aria-label="Dismiss message"]').click();
   assert.equal(feedback.classList.contains('d-none'), true);
+});
+
+test('confirmation restores focus before the modal is hidden or cancelled', async t => {
+  const { document, window } = await browser(t, 'sessions');
+  const trigger = document.querySelector('[data-action="start-class-session"]');
+  const modal = document.getElementById('deleteConfirmModal');
+  const confirm = document.getElementById('deleteConfirmButton');
+  trigger.focus();
+  trigger.click();
+  confirm.focus();
+  modal.dispatchEvent(new window.Event('hide.bs.modal'));
+  modal.dispatchEvent(new window.Event('hidden.bs.modal'));
+  assert.equal(document.activeElement, trigger);
+
+  trigger.focus();
+  trigger.click();
+  confirm.focus();
+  let focusAtHide;
+  modal.addEventListener('hide.bs.modal', () => { focusAtHide = document.activeElement; });
+  confirm.click();
+  assert.equal(focusAtHide, trigger);
+  assert.equal(document.activeElement, trigger);
+  await settle();
 });
 
 test('weekly session form submits an independent time for each selected day', async t => {

@@ -58,7 +58,7 @@ async function checkLiveStatus() {
     }
     if (!response.ok) return;
     const payload = await response.json();
-    if (!payload.isLive || payload.provider !== 'realtimekit' || payload.meetingId !== config.dataset.meetingId) {
+    if (!payload.isLive || payload.meetingId !== config.dataset.meetingId) {
       await leaveAndGo('Class has ended by admin.');
     }
   } catch (_) {

@@ -12,15 +12,6 @@ const liveClassStateSchema = new Schema(
       ref: 'ClassSession',
       default: null,
     },
-    roomName: {
-      type: String,
-      default: '',
-    },
-    provider: {
-      type: String,
-      enum: ['jitsi', 'realtimekit'],
-      default: 'jitsi',
-    },
     meetingId: {
       type: String,
       default: '',

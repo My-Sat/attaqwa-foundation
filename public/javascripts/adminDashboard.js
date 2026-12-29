@@ -410,9 +410,20 @@
 
       return new Promise((resolve) => {
         let isResolved = false;
+        const trigger = document.activeElement;
+
+        const restoreFocus = () => {
+          if (!deleteConfirmModalElement.contains(document.activeElement)) return;
+          if (trigger && trigger.isConnected && !deleteConfirmModalElement.contains(trigger) && trigger !== document.body) {
+            trigger.focus({ preventScroll: true });
+          } else {
+            document.activeElement.blur();
+          }
+        };
 
         const cleanup = () => {
           deleteConfirmButton.removeEventListener('click', onConfirm);
+          deleteConfirmModalElement.removeEventListener('hide.bs.modal', restoreFocus);
           deleteConfirmModalElement.removeEventListener('hidden.bs.modal', onHidden);
         };
 
@@ -422,12 +433,14 @@
           }
 
           isResolved = true;
+          restoreFocus();
           cleanup();
           hideModal(deleteConfirmModal, deleteConfirmModalElement);
           resolve(true);
         };
 
         const onHidden = () => {
+          restoreFocus();
           if (isResolved) {
             return;
           }
@@ -445,6 +458,7 @@
         deleteConfirmButton.classList.remove('btn-danger', 'btn-primary', 'btn-warning', 'btn-success', 'btn-secondary');
         deleteConfirmButton.classList.add(`btn-${confirmVariant}`);
         deleteConfirmButton.addEventListener('click', onConfirm);
+        deleteConfirmModalElement.addEventListener('hide.bs.modal', restoreFocus);
         deleteConfirmModalElement.addEventListener('hidden.bs.modal', onHidden);
         showModal(deleteConfirmModal, deleteConfirmModalElement);
       });

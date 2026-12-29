@@ -125,7 +125,6 @@ function fixture() {
     'node:crypto': { randomUUID: () => 'fixture-claim' },
     '../services/realtimeKit': {
       RealtimeKitError: class RealtimeKitError extends Error {},
-      getLiveClassProvider: () => 'jitsi',
       createMeeting: async () => '',
       deactivateMeeting: async () => {},
     },
