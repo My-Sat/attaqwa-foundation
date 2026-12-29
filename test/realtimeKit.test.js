@@ -105,6 +105,21 @@ test('provider errors never echo the API token and missing presets fail closed',
   );
 });
 
+test('missing Render configuration logs variable names without exposing values', async t => {
+  configure(t);
+  const messages = [];
+  stub(t, console, 'error', message => messages.push(message));
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_REALTIMEKIT_API_TOKEN;
+  await assert.rejects(
+    realtimeKit.createMeeting('Class', async () => { throw new Error('Cloudflare should not be called'); }),
+    error => error.status === 503 && !error.message.includes('CLOUDFLARE_')
+  );
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_REALTIMEKIT_API_TOKEN/);
+  assert.doesNotMatch(messages[0], /private-api-token/);
+});
+
 test('shared live-class status accepts either signed-in role', () => {
   const route = router.stack.find(layer => layer.route?.path === '/api/live-class/status');
   assert.equal(route.route.stack[0].handle, isAnySessionAuthenticated);

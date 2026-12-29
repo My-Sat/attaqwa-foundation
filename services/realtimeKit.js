@@ -18,13 +18,21 @@ function getLiveClassProvider() {
 }
 
 function getConfig() {
-  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
-  const appId = (process.env.CLOUDFLARE_REALTIMEKIT_APP_ID || '').trim();
-  const apiToken = (process.env.CLOUDFLARE_REALTIMEKIT_API_TOKEN || '').trim();
-  if (!accountId || !appId || !apiToken) {
+  const required = [
+    'CLOUDFLARE_ACCOUNT_ID',
+    'CLOUDFLARE_REALTIMEKIT_APP_ID',
+    'CLOUDFLARE_REALTIMEKIT_API_TOKEN',
+  ];
+  const missing = required.filter(key => !(process.env[key] || '').trim());
+  if (missing.length) {
+    console.error(`RealtimeKit configuration missing environment variables: ${missing.join(', ')}`);
     throw new RealtimeKitError('Live classes are not configured. Contact an administrator.', 503);
   }
-  return { accountId, appId, apiToken };
+  return {
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID.trim(),
+    appId: process.env.CLOUDFLARE_REALTIMEKIT_APP_ID.trim(),
+    apiToken: process.env.CLOUDFLARE_REALTIMEKIT_API_TOKEN.trim(),
+  };
 }
 
 async function request(method, suffix, body, fetchImpl = fetch) {
