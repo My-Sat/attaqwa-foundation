@@ -222,6 +222,7 @@ test('Pug renders RealtimeKit without loading Jitsi and keeps Jitsi for existing
   };
   const realtimeHtml = pug.renderFile('views/live_class.pug', { ...locals, provider: 'realtimekit' });
   assert.match(realtimeHtml, /rtk-meeting/);
+  assert.match(realtimeHtml, /#realtimekitMeeting \{ display: flex; flex-direction: column;/);
   assert.match(realtimeHtml, /join-token/);
   assert.doesNotMatch(realtimeHtml, /8x8\.vc/);
   const jitsiHtml = pug.renderFile('views/live_class.pug', { ...locals, provider: 'jitsi' });

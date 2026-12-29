@@ -25,7 +25,7 @@ block content
 
   if provider === 'realtimekit'
     style.
-      #realtimekitMeeting { display: block; width: 100%; height: min(78vh, 850px); min-height: 480px; }
+      #realtimekitMeeting { display: flex; flex-direction: column; width: 100%; height: min(78vh, 850px); min-height: 480px; }
       @media (max-width: 640px) { #realtimekitMeeting { height: 72vh; min-height: 420px; } }
     script(src='https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@2.2.0/dist/browser.js' defer)
     script(type='module' src='/javascripts/liveClassRealtime.js')
