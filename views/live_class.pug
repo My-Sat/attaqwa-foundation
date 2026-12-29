@@ -12,47 +12,23 @@ block content
         if !isAdminViewer && accessExpiresAt
           p.text-center.text-muted Access valid until #{new Date(accessExpiresAt).toLocaleString()}
         .d-flex.justify-content-center.mb-3
-          a.btn.btn-outline-secondary(href=isAdminViewer ? "/dashboard/sessions" : "/") Exit Class
+          a#exitLiveClass.btn.btn-outline-secondary(href=isAdminViewer ? '/dashboard/sessions' : '/') Exit Class
 
     .row.justify-content-center
       .col-12
-        // Jitsi meeting container
-        #jaas-container(style="width: 100%; height: 500px;")
+        if provider === 'realtimekit'
+          #liveClassConfig(data-meeting-id=meetingId data-exit-url=isAdminViewer ? '/dashboard/sessions' : '/' data-is-admin=isAdminViewer ? 'true' : 'false')
+          p#liveClassMessage.text-center.text-muted(role='status' aria-live='polite') Connecting to live class...
+          rtk-meeting#realtimekitMeeting(data-auth-token=participantToken mode='fill' show-setup-screen='true')
+        else
+          #jaas-container(data-room-name=roomName data-attendee-name=attendeeName style='width: 100%; height: 500px;')
 
-  script(src="https://8x8.vc/vpaas-magic-cookie-7614453dbd0f4854940c861ddc93636a/external_api.js" async)
-
-  script.
-    window.onload = () => {
-      const roomName = "vpaas-magic-cookie-7614453dbd0f4854940c861ddc93636a/#{roomName}";
-      const api = new JitsiMeetExternalAPI("8x8.vc", {
-        roomName,
-        parentNode: document.querySelector('#jaas-container'),
-        userInfo: {
-          displayName: "#{attendeeName}"
-        },
-        configOverwrite: {
-          prejoinConfig: {
-            enabled: false
-          },
-          disableModeratorIndicator: true
-        }
-      });
-
-      const pollLiveStatus = async () => {
-        try {
-          const response = await fetch('/api/live-class/status', {
-            credentials: 'same-origin'
-          });
-          const payload = await response.json();
-
-          if (!payload.isLive || payload.roomName !== "#{roomName}") {
-            alert('Class has ended by admin.');
-            window.location.href = '/';
-          }
-        } catch (error) {
-          // Keep session alive even if a single poll fails
-        }
-      };
-
-      window.setInterval(pollLiveStatus, 20000);
-    }
+  if provider === 'realtimekit'
+    style.
+      #realtimekitMeeting { display: block; width: 100%; height: min(78vh, 850px); min-height: 480px; }
+      @media (max-width: 640px) { #realtimekitMeeting { height: 72vh; min-height: 420px; } }
+    script(src='https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@2.2.0/dist/browser.js' defer)
+    script(type='module' src='/javascripts/liveClassRealtime.js')
+  else
+    script(src='https://8x8.vc/vpaas-magic-cookie-7614453dbd0f4854940c861ddc93636a/external_api.js' defer)
+    script(src='/javascripts/liveClassJitsi.js' defer)

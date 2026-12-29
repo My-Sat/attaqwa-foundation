@@ -192,8 +192,8 @@ router.put('/api/admin/class-sessions/:id', isAdmin, adminDashboardController.up
 router.post('/api/admin/class-sessions/:id/archive', isAdmin, sameOrigin, adminDashboardController.archiveClassSession);
 router.delete('/api/admin/class-sessions/:id', isAdmin, adminDashboardController.deleteClassSession);
 router.get('/api/admin/live-class/status', isAdmin, adminDashboardController.getLiveClassStatus);
-router.post('/api/admin/live-class/start', isAdmin, adminDashboardController.startLiveClass);
-router.post('/api/admin/live-class/end', isAdmin, adminDashboardController.endLiveClass);
+router.post('/api/admin/live-class/start', isAdmin, sameOrigin, adminDashboardController.startLiveClass);
+router.post('/api/admin/live-class/end', isAdmin, sameOrigin, adminDashboardController.endLiveClass);
 router.get('/api/admin/live-stream-schedule', isAdmin, adminDashboardController.getLiveStreamSchedule);
 router.put('/api/admin/live-stream-schedule', isAdmin, adminDashboardController.upsertLiveStreamSchedule);
 router.delete('/api/admin/live-stream-schedule', isAdmin, adminDashboardController.clearLiveStreamSchedule);
@@ -236,7 +236,7 @@ router.post('/live_class_auth', isAuthenticated, sessionController.postLiveClass
 
 router.get('/live_class', isAuthenticated, liveClassController.getLiveClass);
 router.get('/live_class/admin', isAdmin, liveClassController.getAdminLiveClass);
-router.get('/api/live-class/status', isAuthenticated, liveClassController.getLiveClassStatus);
+router.get('/api/live-class/status', isAnySessionAuthenticated, liveClassController.getLiveClassStatus);
 
 router.get('/registration_fee', isAdmin, redirectDeprecatedToDashboard);
 router.post('/registration_fee', isAdmin, redirectDeprecatedToDashboard);

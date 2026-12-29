@@ -122,6 +122,13 @@ function fixture() {
     '../services/classSessionSchedule': service,
     '../utils/sessionSchedule': scheduleUtils,
     '../utils/adminPagination': require('../utils/adminPagination'),
+    'node:crypto': { randomUUID: () => 'fixture-claim' },
+    '../services/realtimeKit': {
+      RealtimeKitError: class RealtimeKitError extends Error {},
+      getLiveClassProvider: () => 'jitsi',
+      createMeeting: async () => '',
+      deactivateMeeting: async () => {},
+    },
     '../models/class_session': SessionModel,
     '../models/admin': { exists: async () => state.adminExists, countDocuments: async () => state.instructorCount },
     '../models/class_registration': { countDocuments: async () => 0 },

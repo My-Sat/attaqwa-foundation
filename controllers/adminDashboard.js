@@ -7,6 +7,13 @@ const Article = require('../models/article');
 const ClassSession = require('../models/class_session');
 const Registration = require('../models/class_registration');
 const LiveClassState = require('../models/live_class_state');
+const { randomUUID } = require('node:crypto');
+const {
+  RealtimeKitError,
+  getLiveClassProvider,
+  createMeeting,
+  deactivateMeeting,
+} = require('../services/realtimeKit');
 const LiveStreamSchedule = require('../models/live_stream_schedule');
 const Message = require('../models/messages');
 const sanitizeHtml = require('sanitize-html');
@@ -855,6 +862,7 @@ exports.getLiveClassStatus = asyncHandler(async (req, res) => {
     },
     startedAt: liveState.startedAt || null,
     roomName: liveState.roomName || '',
+    provider: liveState.provider || 'jitsi',
     startedByName: liveState.startedByName || '',
   });
 });
@@ -884,13 +892,53 @@ exports.startLiveClass = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'A live class is already running. End it before starting another session.' });
   }
 
-  liveState.isLive = true;
-  liveState.activeSessionId = selectedSession._id;
-  liveState.roomName = buildLiveRoomName(selectedSession);
-  liveState.startedAt = new Date();
-  liveState.endedAt = null;
-  liveState.startedByName = adminName;
-  await liveState.save();
+  let provider;
+  try {
+    provider = getLiveClassProvider();
+  } catch (error) {
+    if (error instanceof RealtimeKitError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
+
+  const claimId = randomUUID();
+  const claimed = await LiveClassState.findOneAndUpdate({
+    _id: liveState._id,
+    isLive: false,
+    $or: [{ startingAt: null }, { startingAt: { $lt: new Date(Date.now() - 120000) } }],
+  }, { $set: { startClaimId: claimId, startingAt: new Date() } }, { new: true });
+  if (!claimed) {
+    return res.status(409).json({ error: 'A live class is already starting. Please refresh and try again.' });
+  }
+
+  let meetingId = '';
+  let updated;
+  try {
+    if (provider === 'realtimekit') meetingId = await createMeeting(selectedSession.title || 'Live Class');
+    updated = await LiveClassState.findOneAndUpdate({
+      _id: liveState._id, startClaimId: claimId, isLive: false,
+    }, {
+      $set: {
+        isLive: true,
+        activeSessionId: selectedSession._id,
+        roomName: provider === 'jitsi' ? buildLiveRoomName(selectedSession) : '',
+        provider,
+        meetingId,
+        startedAt: new Date(),
+        endedAt: null,
+        startedByName: adminName,
+        startingAt: null,
+        startClaimId: '',
+      },
+    }, { new: true });
+    if (!updated) throw new Error('Live class start was interrupted. Please try again.');
+  } catch (error) {
+    if (meetingId) await deactivateMeeting(meetingId).catch(() => {});
+    await LiveClassState.updateOne({ _id: liveState._id, startClaimId: claimId }, {
+      $set: { startingAt: null, startClaimId: '' },
+    });
+    if (error instanceof RealtimeKitError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
 
   return res.json({
     success: true,
@@ -900,9 +948,10 @@ exports.startLiveClass = asyncHandler(async (req, res) => {
         _id: selectedSession._id,
         title: selectedSession.title,
       },
-      startedAt: liveState.startedAt,
-      roomName: liveState.roomName,
-      startedByName: liveState.startedByName,
+      startedAt: updated.startedAt,
+      roomName: updated.roomName,
+      provider: updated.provider,
+      startedByName: updated.startedByName,
     },
   });
 });
@@ -914,9 +963,19 @@ exports.endLiveClass = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'No live class is currently active.' });
   }
 
+  if (liveState.provider === 'realtimekit' && liveState.meetingId) {
+    try {
+      await deactivateMeeting(liveState.meetingId);
+    } catch (error) {
+      if (error instanceof RealtimeKitError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  }
+
   liveState.isLive = false;
   liveState.activeSessionId = null;
   liveState.roomName = '';
+  liveState.meetingId = '';
   liveState.endedAt = new Date();
   await liveState.save();
 

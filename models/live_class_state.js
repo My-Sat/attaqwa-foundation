@@ -16,6 +16,23 @@ const liveClassStateSchema = new Schema(
       type: String,
       default: '',
     },
+    provider: {
+      type: String,
+      enum: ['jitsi', 'realtimekit'],
+      default: 'jitsi',
+    },
+    meetingId: {
+      type: String,
+      default: '',
+    },
+    startClaimId: {
+      type: String,
+      default: '',
+    },
+    startingAt: {
+      type: Date,
+      default: null,
+    },
     startedAt: {
       type: Date,
       default: null,

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test test/offlineLessons.test.js test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js test/sessionScheduleService.test.js test/sessionSubscribers.test.js test/sessionStartReminder.test.js test/hubtelReminder.test.js test/messageRecipients.test.js test/dashboard.test.js test/startup.test.js test/homeDonationTicker.test.js test/homePage.test.js",
+    "test": "node --test test/offlineLessons.test.js test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js test/sessionScheduleService.test.js test/sessionSubscribers.test.js test/sessionStartReminder.test.js test/hubtelReminder.test.js test/messageRecipients.test.js test/dashboard.test.js test/startup.test.js test/homeDonationTicker.test.js test/homePage.test.js test/realtimeKit.test.js",
     "test:unit": "node --test test/sessionConflicts.test.js test/sessionScheduleFeedback.test.js",
     "test:integration": "node --test test/classSessionSchedule.integration.test.js",
     "reminders:sessions": "node ./bin/session-reminders.js",
