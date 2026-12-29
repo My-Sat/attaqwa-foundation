@@ -5,11 +5,31 @@ const exit = document.getElementById('exitLiveClass');
 const destination = config.dataset.exitUrl;
 let meeting;
 let leaving = false;
+let mediaError = '';
 
 function showError(text) {
   message.textContent = text;
   message.classList.remove('text-muted');
   message.classList.add('text-danger');
+}
+
+function showStatus(text) {
+  message.textContent = text;
+  message.classList.remove('text-danger');
+  message.classList.add('text-muted');
+}
+
+function updateMediaStatus() {
+  if (!meeting?.self?.roomJoined) return;
+  if (mediaError) {
+    showError(mediaError);
+  } else if (!meeting.self.videoEnabled) {
+    showStatus('You joined the class. Your camera is off; use the camera button to turn it on.');
+  } else if (meeting.self.videoTrack?.readyState !== 'live') {
+    showError('You joined the class, but no camera feed is available. Check your browser permission and selected camera.');
+  } else {
+    showStatus('You joined the class. Your camera is on. Other participants appear when they join and enable video.');
+  }
 }
 
 async function leaveAndGo(text) {
@@ -53,6 +73,18 @@ try {
   if (!window.RealtimeKitClient) throw new Error('The live-class player did not load.');
   meeting = await window.RealtimeKitClient.init({ authToken: element.dataset.authToken });
   delete element.dataset.authToken;
+  meeting.self.on('roomJoined', updateMediaStatus);
+  meeting.self.on('videoUpdate', ({ videoEnabled }) => {
+    if (videoEnabled) mediaError = '';
+    updateMediaStatus();
+  });
+  meeting.self.on('mediaPermissionError', ({ kind, message: reason }) => {
+    if (kind !== 'video') return;
+    mediaError = reason === 'COULD_NOT_START'
+      ? 'The camera could not start. Close other apps using it, select another camera, and try again.'
+      : 'Camera access was blocked. Allow camera access for this site in your browser settings, then try again.';
+    showError(mediaError);
+  });
   meeting.self.on('roomLeft', async ({ state }) => {
     if (leaving) return;
     leaving = true;
@@ -72,7 +104,8 @@ try {
     window.location.assign(destination);
   });
   element.meeting = meeting;
-  message.textContent = 'Choose your microphone and camera, then join the class.';
+  showStatus('Choose your microphone and camera, then join the class.');
+  updateMediaStatus();
   await checkLiveStatus();
   window.setInterval(checkLiveStatus, 20000);
 } catch (_) {
