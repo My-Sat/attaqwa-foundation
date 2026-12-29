@@ -68,9 +68,26 @@
         const li = document.createElement('li');
         const link = document.createElement('a');
 
+        li.className = 'home-feed-item';
+        link.className = 'home-feed-title';
         link.href = item.url;
         link.textContent = item.title;
         li.appendChild(link);
+
+        if (item.meta) {
+          const meta = document.createElement('span');
+          meta.className = 'home-feed-meta';
+          meta.textContent = item.meta;
+          li.appendChild(meta);
+        }
+
+        if (item.excerpt) {
+          const excerpt = document.createElement('p');
+          excerpt.className = 'home-feed-excerpt';
+          excerpt.textContent = item.excerpt;
+          li.appendChild(excerpt);
+        }
+
         fragment.appendChild(li);
       });
 

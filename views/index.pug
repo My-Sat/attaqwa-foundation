@@ -60,29 +60,65 @@ block content
         +donationTickerCopy(false)
         +donationTickerCopy(true)
 
+  nav.home-quick-actions(aria-label="Quick actions")
+    span.home-quick-label Explore At-Taqwa
+    .home-quick-links
+      a(href="/live_class")
+        i.fas.fa-broadcast-tower(aria-hidden="true")
+        | Live Class
+      a(href="/ask_sheesu")
+        i.far.fa-comment-dots(aria-hidden="true")
+        | Ask Shiisu
+      a(href="#homeVideos")
+        i.fas.fa-play-circle(aria-hidden="true")
+        | Videos
+      a(href="#homeArticles")
+        i.far.fa-file-alt(aria-hidden="true")
+        | Articles
+
   section.home-grid
     .row.g-4
       .col-12.col-lg-8
         .panel.live-panel
           .panel-header
-            h2 Live Stream
+            .live-panel-title-row
+              h2 Live Stream
+              span#liveVideoMode.live-mode-badge(class=(isLiveVideo ? 'is-live' : '') aria-live="polite")= isLiveVideo ? 'Live now' : 'Recorded video'
             p#liveStreamNote.live-stream-note(
               data-note=(liveStreamSchedule && liveStreamSchedule.note ? liveStreamSchedule.note : '')
             )
           p#liveStreamCountdown.countdown-text(
             data-start-at=(liveStreamSchedule && liveStreamSchedule.startsAt ? liveStreamSchedule.startsAt.toISOString() : '')
+            data-is-live=(isLiveVideo ? 'true' : 'false')
+            data-status-available=(liveStatusUnavailable ? 'false' : 'true')
           ) No incoming live video for the moment
-          .iframe-container
-            iframe#liveStreamFrame(
-              src=liveVideoUrl
+          - var firstFallbackVideo = fallbackVideos[0]
+          .iframe-container#liveStreamPlayer(data-fallback-videos=JSON.stringify(fallbackVideos))
+            img#fallbackVideoPoster.live-fallback-poster(
+              src=firstFallbackVideo.thumbnailUrl
+              alt=""
+              loading="lazy"
+              class=(isLiveVideo ? 'd-none' : '')
+            )
+            .live-fallback-shade#fallbackVideoShade(class=(isLiveVideo ? 'd-none' : ''))
+              span.live-fallback-eyebrow From our video library
+              h3#fallbackVideoTitle= firstFallbackVideo.title
+              .live-fallback-controls
+                button#fallbackVideoPlay.btn.btn-light(type="button" data-no-loading)
+                  i.fas.fa-play.me-2(aria-hidden="true")
+                  | Play recording
+            iframe#liveStreamFrame.live-stream-frame(
+              src=(isLiveVideo ? liveVideoUrl : undefined)
+              class=(isLiveVideo ? '' : 'd-none')
               frameborder="0"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowfullscreen
-              title="Live stream player"
+              title=(isLiveVideo ? 'Live stream player' : 'Recorded video player')
             )
+          button#fallbackVideoBack.btn.btn-outline-secondary.btn-sm.live-fallback-back.d-none(type="button" data-no-loading) Browse other recordings
 
       .col-12.col-lg-4
-        .panel.ask-panel
+        .panel.ask-panel#homeQuestions
           a.btn.btn-live-class(href="/live_class")
             i.fas.fa-broadcast-tower.me-2
             | Join Live Class
@@ -99,8 +135,12 @@ block content
           )
             if questions.length
               each question in questions
-                li
-                  a(href=`/question/${question._id}`) #{question.question}
+                li.home-feed-item
+                  a.home-feed-title(href=question.url)= question.title
+                  if question.meta
+                    span.home-feed-meta= question.meta
+                  if question.excerpt
+                    p.home-feed-excerpt= question.excerpt
             else
               li.text-muted.home-empty-state No answered questions yet.
             li.home-view-more-row(class=(hasMoreQuestions ? '' : 'd-none'))
@@ -110,7 +150,7 @@ block content
 
     .row.g-4.mt-1
       .col-12.col-lg-6
-        .panel.resources-panel
+        .panel.resources-panel#homeVideos
           h3.panel-section-title Videos
           ul.video-list.list.home-lazy-list(
             data-feed-type="videos"
@@ -120,15 +160,17 @@ block content
           )
             if videoCategories.length
               each category in videoCategories
-                li
-                  a(href=category.url) #{category.title}
+                li.home-feed-item
+                  a.home-feed-title(href=category.url)= category.title
+                  if category.meta
+                    span.home-feed-meta= category.meta
             else
               li.text-muted.home-empty-state No video categories available.
             li.home-list-loader.text-muted(style="display:none;") Loading...
             li.home-list-sentinel(aria-hidden="true")
 
       .col-12.col-lg-6
-        .panel.resources-panel
+        .panel.resources-panel#homeArticles
           h3.panel-section-title Articles and Curricular
           ul.article-list.list.home-lazy-list(
             data-feed-type="articles"
@@ -138,18 +180,16 @@ block content
           )
             if articles.length
               each article in articles
-                li
-                  a(href=`/article/${article._id}`) #{article.title}
+                li.home-feed-item
+                  a.home-feed-title(href=article.url)= article.title
+                  if article.meta
+                    span.home-feed-meta= article.meta
+                  if article.excerpt
+                    p.home-feed-excerpt= article.excerpt
             else
               li.text-muted.home-empty-state No articles available.
             li.home-list-loader.text-muted(style="display:none;") Loading...
             li.home-list-sentinel(aria-hidden="true")
-
-    .row.mt-4
-      .col-12
-        .visitors-bottom
-          span Visitors
-          strong= visitorCount
 
     .row.g-4.mt-2
       .col-12

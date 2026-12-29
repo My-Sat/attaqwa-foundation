@@ -1,5 +1,6 @@
 const Question = require('../models/question');
 const VideoCategory = require('../models/videoCategory');
+const Video = require('../models/addVideo');
 const Visitor = require('../models/visitor');
 const Article = require('../models/article');
 const LiveStreamSchedule = require('../models/live_stream_schedule');
@@ -7,12 +8,15 @@ const postController = require('./post');
 const axios = require('axios');
 const asyncHandler = require('express-async-handler');
 const donationDetails = require('../utils/donationDetails');
+const homeFeed = require('../utils/homeFeed');
+const { buildFallbackVideos } = require('../utils/homeFallbackVideos');
 
 // YouTube API Credentials
 const YOUTUBE_API_KEY = 'AIzaSyCZV3KPk9vQK3Rrkwz4alWgslhHmoVSf14'; // Replace with your API Key
 const CHANNEL_ID = 'UCuc74pUfHQ0w4wLxe9yeIRg'; // Replace with your channel ID
 const HOME_PAGE_SIZE = 5;
 const HOME_EAGER_LOAD_THRESHOLD = 25;
+const HOME_FALLBACK_SAMPLE_SIZE = 12;
 
 function getSiteUrl(req) {
   const configured = (process.env.SITE_URL || '').trim().replace(/\/+$/, '');
@@ -36,8 +40,6 @@ function getPublicArticleFilter() {
 }
 
 async function fetchCurrentLiveVideoUrl() {
-  const fallbackUrl = 'https://www.youtube.com/embed/xjxOWSmSjnU';
-
   try {
     const response = await axios.get('https://www.googleapis.com/youtube/v3/search', {
       params: {
@@ -59,16 +61,40 @@ async function fetchCurrentLiveVideoUrl() {
       return {
         liveVideoUrl: `https://www.youtube.com/embed/${videoId}`,
         isLive: true,
+        statusAvailable: true,
       };
     }
+    return { liveVideoUrl: '', isLive: false, statusAvailable: true };
   } catch (error) {
     console.error('Error fetching live video:', error.message);
   }
 
   return {
-    liveVideoUrl: fallbackUrl,
+    liveVideoUrl: '',
     isLive: false,
+    statusAvailable: false,
   };
+}
+
+async function serializeVideoCategories(categories) {
+  if (!categories.length) {
+    return [];
+  }
+
+  const counts = await Video.aggregate([
+    { $match: { category: { $in: categories.map((category) => category._id) } } },
+    { $group: { _id: '$category', count: { $sum: 1 } } },
+  ]);
+  const countById = new Map(counts.map((entry) => [String(entry._id), entry.count]));
+  return categories.map((category) => homeFeed.videoItem(category, countById.get(String(category._id)) || 0));
+}
+
+async function fetchFallbackVideos() {
+  const videos = await Video.aggregate([
+    { $sample: { size: HOME_FALLBACK_SAMPLE_SIZE } },
+    { $project: { title: 1, youtubeUrl: 1 } },
+  ]);
+  return buildFallbackVideos(videos);
 }
 
 exports.index = asyncHandler(async (req, res) => {
@@ -77,7 +103,6 @@ exports.index = asyncHandler(async (req, res) => {
     ? 'No class is active right now. Please wait for admin to start the live class.'
     : '';
   const liveVideoStatus = await fetchCurrentLiveVideoUrl();
-  const liveVideoUrl = liveVideoStatus.liveVideoUrl;
 
   // Fetch video categories and answered questions from the database
   const [totalQuestions, totalVideoCategories, totalArticles, liveStreamSchedule] = await Promise.all([
@@ -90,7 +115,7 @@ exports.index = asyncHandler(async (req, res) => {
   const shouldLazyLoadVideos = totalVideoCategories > HOME_EAGER_LOAD_THRESHOLD;
   const shouldLazyLoadArticles = totalArticles > HOME_EAGER_LOAD_THRESHOLD;
 
-  const [videoCategories, questions, articles, postPayload] = await Promise.all([
+  const [videoCategories, questions, articles, postPayload, fallbackVideos] = await Promise.all([
     shouldLazyLoadVideos
       ? VideoCategory.find().sort({ _id: -1 }).limit(HOME_PAGE_SIZE)
       : VideoCategory.find().sort({ _id: -1 }),
@@ -99,7 +124,9 @@ exports.index = asyncHandler(async (req, res) => {
       ? Article.find(getPublicArticleFilter()).sort({ createdAt: -1 }).limit(HOME_PAGE_SIZE)
       : Article.find(getPublicArticleFilter()).sort({ createdAt: -1 }),
     postController.fetchPostsSlice(0, postController.HOME_POST_PAGE_SIZE, req),
+    fetchFallbackVideos(),
   ]);
+  const homeVideoCategories = await serializeVideoCategories(videoCategories);
   
   // Update visitor count
   let visitor = await Visitor.findOne();
@@ -114,11 +141,14 @@ exports.index = asyncHandler(async (req, res) => {
   const siteUrl = getSiteUrl(req);
   res.render('index', {
     donationDetails,
-    liveVideoUrl, 
-    videoCategories, 
-    questions, 
+    liveVideoUrl: liveVideoStatus.liveVideoUrl,
+    isLiveVideo: liveVideoStatus.isLive,
+    liveStatusUnavailable: !liveVideoStatus.statusAvailable,
+    fallbackVideos,
+    videoCategories: homeVideoCategories,
+    questions: questions.map(homeFeed.questionItem),
     visitorCount: visitor.count,
-    articles, // Pass articles to view
+    articles: articles.map(homeFeed.articleItem),
     homePageSize: HOME_PAGE_SIZE,
     hasMoreQuestions: totalQuestions > questions.length,
     hasMoreVideos: totalVideoCategories > videoCategories.length,
@@ -171,7 +201,12 @@ exports.getCurrentLiveStream = asyncHandler(async (req, res) => {
   return res.json({
     liveVideoUrl: status.liveVideoUrl,
     isLive: status.isLive,
+    statusAvailable: status.statusAvailable,
   });
+});
+
+exports.getHomeFallbackVideos = asyncHandler(async (req, res) => {
+  res.json({ videos: await fetchFallbackVideos() });
 });
 
 exports.getHomeFeed = asyncHandler(async (req, res) => {
@@ -189,11 +224,7 @@ exports.getHomeFeed = asyncHandler(async (req, res) => {
     ]);
 
     return res.json({
-      items: items.map((question) => ({
-        id: question._id,
-        title: question.question,
-        url: `/question/${question._id}`,
-      })),
+      items: items.map(homeFeed.questionItem),
       hasMore: skip + items.length < total,
     });
   }
@@ -205,11 +236,7 @@ exports.getHomeFeed = asyncHandler(async (req, res) => {
     ]);
 
     return res.json({
-      items: items.map((category) => ({
-        id: category._id,
-        title: category.title,
-        url: `/video_categories/${category._id}`,
-      })),
+      items: await serializeVideoCategories(items),
       hasMore: skip + items.length < total,
     });
   }
@@ -221,11 +248,7 @@ exports.getHomeFeed = asyncHandler(async (req, res) => {
     ]);
 
     return res.json({
-      items: items.map((article) => ({
-        id: article._id,
-        title: article.title,
-        url: `/article/${article._id}`,
-      })),
+      items: items.map(homeFeed.articleItem),
       hasMore: skip + items.length < total,
     });
   }

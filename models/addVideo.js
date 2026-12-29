@@ -9,5 +9,6 @@ const videoSchema = new mongoose.Schema({
 
 // Create a text index on the `title` field
 videoSchema.index({ title: 'text' });
+videoSchema.index({ category: 1 });
 
 module.exports = mongoose.model('Video', videoSchema);

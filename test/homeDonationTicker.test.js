@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const pug = require('pug');
 const { JSDOM } = require('jsdom');
 const donationDetails = require('../utils/donationDetails');
+const { buildFallbackVideos } = require('../utils/homeFallbackVideos');
 
 const layoutLocals = {
   isLoggedIn: false, admin: null, user: null, unreadMessages: 0, navMessages: [],
@@ -13,7 +14,8 @@ const layoutLocals = {
 function renderHome() {
   return pug.renderFile('views/index.pug', {
     ...layoutLocals,
-    liveVideoUrl: '', liveStreamSchedule: null, homePageSize: 5, questions: [],
+    liveVideoUrl: '', isLiveVideo: false, liveStatusUnavailable: false,
+    fallbackVideos: buildFallbackVideos([]), liveStreamSchedule: null, homePageSize: 5, questions: [],
     hasMoreQuestions: false, videoCategories: [], hasMoreVideos: false,
     articles: [], hasMoreArticles: false, visitorCount: 0, postPageSize: 5,
     posts: [], hasMorePosts: false, liveClassNotice: '',

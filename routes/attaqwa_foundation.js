@@ -228,6 +228,7 @@ router.post('/delete_question', isAdmin, redirectDeprecatedToDashboard);
 router.get('/donate', donateController.getDonatePage);
 router.get('/api/home-feed/:type', index_controller.getHomeFeed);
 router.get('/api/live-stream/current', index_controller.getCurrentLiveStream);
+router.get('/api/home-fallback-videos', index_controller.getHomeFallbackVideos);
 
 router.get('/live_class_auth', isAuthenticated, sessionController.getLiveClassAuth);
 

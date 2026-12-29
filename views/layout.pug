@@ -175,6 +175,10 @@ html(lang="en")
         p.mb-0
           | Support us:
           a.ms-2(href="/donate") Donate to At-Taqwa Foundation
+        if typeof visitorCount !== 'undefined' && visitorCount !== null
+          p.site-visitor-count.mb-0
+            span Visitors
+            strong= visitorCount
 
     script(src="/javascripts/userSignUp.js")
     script(
